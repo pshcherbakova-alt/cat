@@ -6,9 +6,9 @@
  * Як встановити — дивись apps-script/README.md.
  */
 
-const SHEET_PEOPLE = 'Учасники';
-const SHEET_PAIRS = 'Пари';
-const SHEET_SETTINGS = 'Налаштування';
+const SHEET_PEOPLE = 'Анкети (сторінка)';
+const SHEET_PAIRS = 'Пари (сторінка)';
+const SHEET_SETTINGS = 'Налаштування (сторінка)';
 const PEOPLE_COLS = ['id', 'token', 'name', 'avatar', 'hobbies', 'hobbyExtra', 'wishes', 'avoid', 'note', 'joinedAt', 'updatedAt'];
 const PEOPLE_TITLES = ['ID', 'Особистий код', "Ім'я та відділ", 'Котик', 'Хобі', 'Інші хобі', 'Хоче отримати', 'Не дарувати', 'Записка для Санти', 'Заповнено', 'Оновлено'];
 const DEFAULT_SETTINGS = { status: 'open', budget: 'до 1000 грн', date: '18 грудня, на корпоративі', drawnAt: '', count: '' };
