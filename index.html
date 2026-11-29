@@ -275,6 +275,16 @@ button, input, textarea { font: inherit; }
 .status.err { color: #ff9aa9; }
 
 .org-entry { align-self: center; }
+.mycode { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: rgba(242, 193, 78, .1); border: 1px dashed rgba(242, 193, 78, .6); text-align: left; width: 100%; }
+.mycode b { color: var(--gold); }
+.mycode .code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mycode code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: .95rem; background: var(--night); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; user-select: all; flex: 1 1 220px; min-width: 0; }
+.mycode p { font-size: .9rem; color: var(--frost); }
+.restore { margin-top: 14px; border-radius: 14px; background: rgba(255, 255, 255, .55); border: 1px solid rgba(28, 42, 68, .15); padding: 10px 14px; }
+.restore summary { cursor: pointer; font-weight: 800; color: var(--ink); }
+.restore .lock-row { margin-top: 10px; }
+.restore input { flex: 1 1 220px; min-width: 0; border: 2px solid #c9d4e6; background: #fff; color: var(--ink); border-radius: 12px; padding: 10px 12px; font-size: 16px; }
+.restore .form-error { display: block; margin-top: 6px; }
 .lock-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .lock-row input { flex: 1 1 220px; min-width: 0; border: 1px solid var(--line); background: var(--night); color: var(--snow); border-radius: 12px; padding: 11px 14px; font-size: 16px; }
 .org-entry .btn { background: rgba(14, 25, 48, .8); color: var(--snow); border-color: rgba(242, 193, 78, .7); opacity: 1; }
@@ -334,6 +344,14 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   <section id="view-form" class="letter" hidden>
     <h2 id="form-title">Лист Санті-Котику</h2>
     <p class="lead" id="form-lead">Розкажи про себе, щоб твій Таємний Санта точно влучив із подарунком.</p>
+    <details class="restore" id="restore">
+      <summary>Уже заповнював(-ла) анкету на іншому пристрої?</summary>
+      <form class="lock-row" id="restore-form" novalidate>
+        <input type="text" id="restore-code" autocomplete="off" spellcheck="false" aria-label="Особистий код" placeholder="Встав свій особистий код">
+        <button class="btn small" type="submit">Увійти</button>
+      </form>
+      <span class="form-error" id="restore-err" role="alert"></span>
+    </details>
     <form class="form" id="form" novalidate>
       <div class="field">
         <label for="f-name">Як тебе звати і де працюєш?</label>
@@ -387,6 +405,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     </div>
     <div id="my-card"></div>
     <div><button class="btn ghost small" id="edit-btn" type="button">Редагувати анкету</button></div>
+    <div class="mycode-slot"></div>
   </section>
 
   <!-- Результат -->
@@ -398,6 +417,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     <div id="reveal-box"></div>
     <div id="ward" class="ward" hidden></div>
     <div><button class="btn ghost small" id="edit-btn-2" type="button">Редагувати мою анкету</button></div>
+    <div class="mycode-slot" style="width:100%"></div>
   </section>
 
   <!-- Запізнився -->
@@ -450,7 +470,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     <div>
       <div class="eyebrow">Панель організатора</div>
       <h2>Керування грою</h2>
-      <p class="sub" style="margin-top:6px">Цей розділ бачиш лише ти. Учасники за посиланням потрапляють тільки на анкету й до свого підопічного. Пари не показуються навіть тут, тож ти теж граєш чесно.</p>
+      <p class="sub" style="margin-top:6px">Цей розділ відкривається лише з паролем організатора. Учасники бачать тільки анкету й свого підопічного. Пари не показуються навіть тут, тож ти теж граєш чесно.</p>
     </div>
     <div><button class="btn ghost small" id="org-close" type="button">← До моєї анкети</button></div>
     <div class="row">
@@ -474,6 +494,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   <footer>Зроблено з любов’ю, мандаринками й котячою шерстю</footer>
 </div>
 
+<script src="config.js"></script>
 <script>
 (() => {
   "use strict";
@@ -830,16 +851,65 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     if (!reduce) requestAnimationFrame(tick);
   })();
 
+  /* ---------- Зв'язок із Google Таблицею ---------- */
+  const API_URL = String(window.SANTA_API_URL || "").trim();
+  async function api(action, payload = {}) {
+    let r;
+    try {
+      r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, ...payload }) });
+    } catch { throw { code: "network" }; }
+    if (!r.ok) throw { code: "network" };
+    let j; try { j = await r.json(); } catch { throw { code: "bad_response" }; }
+    if (!j || !j.ok) throw { code: (j && j.error) || "error", message: j && j.message };
+    return j;
+  }
+  const sess = {
+    get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
+    del(k) { try { sessionStorage.removeItem(k); } catch {} },
+  };
+  const TOKEN_KEY = "santa-token";
+
   /* ---------- Стан ---------- */
   const S = {
-    db: null, user: null, uid: null,
-    canEdit: false, canWrite: true,
-    participants: new Map(), pLoaded: false,
-    draw: { status: "open" }, assignment: null, aLoaded: false,
-    editing: false, timedOut: false,
+    token: store.get(TOKEN_KEY) || null,
+    participants: new Map(), pLoaded: false, failed: false,
+    me: null, myId: null, ward: null, meLoaded: false,
+    draw: { status: "open" },
+    editing: false,
     form: { avatar: "ginger", hobbies: new Set() },
     pendingRemove: null, pendingReset: false, busy: false,
+    orgPass: sess.get("org-pass"), orgUnlocked: false,
   };
+  const wantsOrg = () => location.hash === "#organizer";
+  const isOrg = () => wantsOrg() && S.orgUnlocked;
+
+  async function refresh() {
+    if (!API_URL) { render(); return; }
+    try {
+      const st = await api("state");
+      S.participants = new Map((st.participants || []).map(p => [p.id, p]));
+      S.draw = { status: "open", ...(st.settings || {}) };
+      S.pLoaded = true; S.failed = false;
+      if (S.pendingRemove && !S.participants.has(S.pendingRemove)) S.pendingRemove = null;
+    } catch { S.failed = true; }
+    if (S.token) {
+      try {
+        const m = await api("me", { token: S.token });
+        S.me = m.profile; S.myId = m.id; S.ward = m.ward || null;
+      } catch (x) {
+        if (x.code === "unknown_token") { S.token = null; store.set(TOKEN_KEY, ""); S.me = null; S.myId = null; S.ward = null; }
+      }
+    }
+    S.meLoaded = true;
+    render();
+  }
+  let pollTimer = null;
+  function startPolling() {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => { if (document.visibilityState === "visible" && !S.busy) refresh(); }, 25000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+  }
 
   /* ---------- Форма ---------- */
   function buildForm() {
@@ -868,9 +938,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     syncAvatar();
     $("#form").addEventListener("submit", onSubmit);
     $("#f-cancel").addEventListener("click", () => { S.editing = false; render(); });
-    const edit = () => { fillForm(S.participants.get(S.uid)); S.editing = true; render(); $("#view-form").scrollIntoView({ behavior: "smooth", block: "start" }); };
+    const edit = () => { fillForm(S.me); S.editing = true; render(); $("#view-form").scrollIntoView({ behavior: "smooth", block: "start" }); };
     $("#edit-btn").addEventListener("click", edit);
     $("#edit-btn-2").addEventListener("click", edit);
+    $("#restore-form").addEventListener("submit", onRestore);
   }
   function syncAvatar() {
     for (const b of $("#f-avatar").children) {
@@ -897,9 +968,8 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const wishes = $("#f-wish").value.trim();
     if (!name) { err.textContent = "Напиши своє ім’я, щоб Санта знав, кому дарувати."; $("#f-name").focus(); return; }
     if (!wishes) { err.textContent = "Додай хоча б одну ідею подарунка."; $("#f-wish").focus(); return; }
-    if (!S.db || !S.uid) { err.textContent = "Анкету не вдається зберегти: відкрий застосунок у claude.ai під своїм акаунтом."; return; }
-    const prev = S.participants.get(S.uid);
-    const body = {
+    if (!API_URL) { err.textContent = "Сторінку ще не підключено до таблиці. Напиши організатору."; return; }
+    const profile = {
       name,
       avatar: S.form.avatar,
       hobbies: [...S.form.hobbies],
@@ -907,21 +977,40 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       wishes,
       avoid: $("#f-no").value.trim(),
       note: $("#f-note").value.trim(),
-      joinedAt: prev?.joinedAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
     };
     const btn = $("#f-submit"); btn.disabled = true;
+    const wasNew = !S.me;
     try {
-      await S.db.doc("participants/" + S.uid).set(body);
-      S.participants.set(S.uid, body);
+      const r = await api("join", { token: S.token, profile });
+      S.token = r.token; store.set(TOKEN_KEY, r.token);
+      S.me = r.profile; S.myId = r.id;
       S.editing = false;
-      render();
+      if (wasNew) S.justJoined = true;
+      await refresh();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (x) {
-      err.textContent = x?.code === "invalid_argument"
-        ? "У тебе немає права записувати дані. Попроси організатора дати доступ рівня «Учасник» (Contributor)."
-        : "Не вдалося зберегти. Перевір з’єднання й спробуй ще раз.";
+      err.textContent = x.code === "drawn"
+        ? "Жеребкування вже відбулося, нових учасників не додаємо. Напиши організатору."
+        : x.code === "network"
+          ? "Не вдалося з’єднатися. Перевір інтернет і спробуй ще раз."
+          : "Не вдалося зберегти анкету. Спробуй ще раз трохи пізніше.";
     } finally { btn.disabled = false; }
+  }
+  async function onRestore(e) {
+    e.preventDefault();
+    const err = $("#restore-err"); err.textContent = "";
+    const code = $("#restore-code").value.trim();
+    if (!code) { err.textContent = "Встав свій код."; return; }
+    if (!API_URL) { err.textContent = "Сторінку ще не підключено до таблиці."; return; }
+    try {
+      const m = await api("me", { token: code });
+      S.token = code; store.set(TOKEN_KEY, code);
+      S.me = m.profile; S.myId = m.id; S.ward = m.ward || null; S.editing = false;
+      $("#restore-code").value = ""; $("#restore").open = false;
+      render(); window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (x) {
+      err.textContent = x.code === "unknown_token" ? "Такого коду немає. Перевір, чи скопійовано його повністю." : "Не вдалося перевірити код. Спробуй ще раз.";
+    }
   }
 
   /* ---------- Рендер ---------- */
@@ -945,6 +1034,26 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     return wrap;
   }
 
+  function codeBlock() {
+    const box = el("div", { class: "mycode" });
+    box.append(el("p", {}, el("b", { text: "Твій особистий код" })));
+    const code = el("code", { text: S.token || "" });
+    const status = el("span", { class: "sub", role: "status", style: "font-size:.85rem" });
+    const copy = el("button", {
+      type: "button", class: "btn ghost small", text: "Скопіювати",
+      onclick: () => {
+        const done = () => { status.textContent = "Скопійовано"; };
+        const fallback = () => { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); status.textContent = "Код виділено, скопіюй його вручну"; };
+        try { navigator.clipboard.writeText(S.token).then(done, fallback); } catch { fallback(); }
+      },
+    });
+    box.append(el("div", { class: "code-row" }, code, copy, status));
+    box.append(el("p", { text: S.justJoined
+      ? "Збережи його: за цим кодом ти побачиш анкету й підопічного на іншому телефоні чи комп’ютері. На цьому пристрої вхід уже запам’ятався."
+      : "За цим кодом ти увійдеш з іншого пристрою. Нікому його не показуй." }));
+    return box;
+  }
+
   function sortedParticipants() {
     return [...S.participants.entries()].sort((a, b) => String(a[1].joinedAt || "").localeCompare(String(b[1].joinedAt || "")));
   }
@@ -953,21 +1062,15 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const list = sortedParticipants();
     $("#count").textContent = list.length ? `${list.length} ${plural(list.length, ["учасник", "учасники", "учасників"])}` : "";
     const w = $("#plist-wrap"); w.replaceChildren();
-    if (!S.db) {
-      w.append(emptyState("Тут з’являться всі, хто заповнив анкету. Відкрий сторінку в claude.ai, щоб приєднатися."));
-      return;
-    }
-    if (!S.pLoaded) {
-      w.append(emptyState(S.timedOut ? "Не вдається завантажити список. Перевір з’єднання: дані підтягнуться самі." : "Рахуємо котиків…"));
-      return;
-    }
+    if (!API_URL) { w.append(emptyState("Тут з’являться всі, хто заповнив анкету.")); return; }
+    if (!S.pLoaded) { w.append(emptyState(S.failed ? "Не вдається завантажити список. Перевір інтернет: сторінка спробує ще раз сама." : "Рахуємо котиків…")); return; }
     if (!list.length) { w.append(emptyState("Поки що нікого. Заповни анкету першим, і твій котик відкриє список!")); return; }
     const ul = el("ul", { class: "plist" });
     list.forEach(([id, p], i) => {
-      const li = el("li", { class: id === S.uid ? "me" : "" });
+      const li = el("li", { class: id === S.myId ? "me" : "" });
       li.append(svgNode(catSVG(p.avatar, { uid: "l" + i, hat: false })));
       li.append(el("span", { class: "pname", text: p.name || "Без імені", title: p.name || "" }));
-      if (id === S.uid) li.append(el("span", { class: "you", text: "ти" }));
+      if (id === S.myId) li.append(el("span", { class: "you", text: "ти" }));
       ul.append(li);
     });
     w.append(ul);
@@ -984,39 +1087,41 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     return f[2];
   }
 
+  function stripUah(v) { return String(v).replace(/\s*(грн|гривень|гривні|uah|₴)\.?\s*$/i, "").trim(); }
+  function withUah(v) { const s = stripUah(v); return s ? s + " грн" : ""; }
+
   function renderEvent() {
     $("#r-budget").textContent = withUah(S.draw.budget || "") || "до 1000 грн";
     $("#r-date").textContent = S.draw.date || "18 грудня, на корпоративі";
-    $("#event").hidden = isOrg() || (wantsOrg() && !S.orgUnlocked);
+    $("#event").hidden = wantsOrg();
   }
 
   let revealedFor = null;
   function renderReveal() {
-    const a = S.assignment;
     const box = $("#reveal-box"), ward = $("#ward");
-    const key = "revealed:" + (S.draw.drawnAt || "") + ":" + (a?.receiverId || "");
-    const receiver = a ? S.participants.get(a.receiverId) : null;
-    if (!a) {
-      box.replaceChildren(el("p", { class: "sub", text: S.aLoaded ? "Твоєї пари не знайдено. Попроси організатора перевірити жеребкування." : "Дістаємо твою пару з-під ялинки…" }));
+    const w = S.ward;
+    const key = "revealed:" + (S.draw.drawnAt || "") + ":" + (w?.id || "");
+    if (!w) {
+      box.replaceChildren(el("p", { class: "sub", text: S.meLoaded ? "Твоєї пари не знайдено. Можливо, анкету підопічного видалили. Напиши організатору." : "Дістаємо твою пару з-під ялинки…" }));
       ward.hidden = true; return;
     }
     const opened = store.get(key) === "1" || revealedFor === key;
     if (!opened) {
+      if (box.querySelector(".giftbox")) return;
       box.replaceChildren();
       const g = svgNode(giftSVG());
       g.setAttribute("role", "button"); g.setAttribute("tabindex", "0"); g.setAttribute("aria-label", "Відкрити подарунок і дізнатися підопічного");
       const open = () => {
         if (g.classList.contains("open")) return;
         g.classList.add("open"); revealedFor = key; store.set(key, "1");
-        setTimeout(() => renderWard(receiver), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 900);
+        setTimeout(() => renderWard(S.ward), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 900);
       };
       g.addEventListener("click", open);
       g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       box.append(g, el("div", { style: "margin-top:12px" }, el("button", { type: "button", class: "btn gold", text: "Розгорнути подарунок", onclick: open })));
       ward.hidden = true;
     } else {
-      box.replaceChildren();
-      renderWard(receiver);
+      renderWard(w);
     }
   }
   function renderWard(receiver) {
@@ -1045,20 +1150,9 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     </svg>`;
   }
 
-  const ORG_HASH = "8dbbc90eecc58c6b0d42b85bcac44aa5e92b58618e62b7aa3975a71bf107c6e7";
-  const sess = {
-    get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
-    del(k) { try { sessionStorage.removeItem(k); } catch {} },
-  };
-  S.orgUnlocked = sess.get("org-unlocked") === ORG_HASH;
-  const wantsOrg = () => !!(S.canEdit && S.db && location.hash === "#organizer");
-  const isOrg = () => wantsOrg() && S.orgUnlocked;
-  async function sha256(text) {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-  }
-  function leaveOrg() { S.orgUnlocked = false; sess.del("org-unlocked"); $("#org-pass").value = ""; $("#org-err").textContent = ""; location.hash = ""; }
+  /* ---------- Організатор ---------- */
+  function leaveOrg() { S.orgUnlocked = false; S.orgPass = null; sess.del("org-pass"); $("#org-pass").value = ""; $("#org-err").textContent = ""; location.hash = ""; }
+  const adminCall = (op, extra = {}) => api("admin", { password: S.orgPass, op, ...extra });
 
   function renderAdmin() {
     const a = $("#admin");
@@ -1089,8 +1183,6 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     }
     row.querySelectorAll("button").forEach(b => { if (S.busy) b.disabled = true; });
   }
-  function stripUah(v) { return String(v).replace(/\s*(грн|гривень|гривні|uah|₴)\.?\s*$/i, "").trim(); }
-  function withUah(v) { const s = stripUah(v); return s ? s + " грн" : ""; }
 
   function renderForms() {
     const box = $("#a-forms"); box.replaceChildren();
@@ -1101,7 +1193,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       const name = p.name || "Без імені";
       const li = el("li");
       li.append(svgNode(catSVG(p.avatar, { uid: "m" + i, hat: false })));
-      li.append(el("span", { class: "mname", text: name + (id === S.uid ? " (твоя анкета)" : "") }));
+      li.append(el("span", { class: "mname", text: name + (id === S.myId ? " (твоя анкета)" : "") }));
       if (S.pendingRemove !== id) {
         li.append(el("button", {
           type: "button", class: "btn ghost small", text: "Видалити анкету",
@@ -1124,120 +1216,52 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   }
 
   function setStatus(text, kind = "") { const s = $("#a-status"); s.textContent = text; s.className = "status " + kind; }
-
-  function render() {
-    const me = S.participants.get(S.uid);
-    const drawn = S.draw.status === "drawn";
-    const org = isOrg();
-    const locked = wantsOrg() && !S.orgUnlocked;
-    $("#org-lock").hidden = !locked;
-    const ready = (!S.db || S.pLoaded) && !org && !locked;
-    document.querySelector(".steps").hidden = org || locked;
-    $("#people").hidden = locked;
-    $("#org-entry").hidden = org || locked || !(S.canEdit && S.db);
-    if (org) $("#people").before($("#admin")); else $("#people").after($("#admin"));
-    const showForm = ready && (S.editing || (!me && !drawn));
-    const showWait = ready && !!me && !drawn && !S.editing;
-    const showReveal = ready && !!me && drawn && !S.editing;
-    const showLate = ready && !me && drawn && !S.editing && !!S.db;
-
-    $("#view-form").hidden = !showForm;
-    $("#view-wait").hidden = !showWait;
-    $("#view-reveal").hidden = !showReveal;
-    $("#view-late").hidden = !showLate;
-    $("#f-cancel").hidden = !S.editing;
-    $("#form-title").textContent = S.editing ? "Оновити мій лист" : "Лист Санті-Котику";
-    $("#f-submit").textContent = S.editing ? "Зберегти зміни" : "Надіслати анкету й стати учасником";
-    if (S.db && !S.canWrite) $("#f-submit").disabled = true;
-
-    const step = !me ? 1 : drawn ? 3 : 2;
-    [1, 2, 3].forEach(i => {
-      const li = $("#st" + i);
-      li.className = i < step || (i === 3 && drawn && me) ? "done" : i === step ? "now" : "";
-    });
-
-    const nt = $("#notice");
-    let msg = "";
-    if (!S.db) msg = "Це попередній перегляд. Щоб заповнити анкету й узяти участь, відкрий сторінку в claude.ai, увійшовши у свій акаунт.";
-    else if (!S.canWrite) msg = "У тебе доступ лише на перегляд. Попроси організатора дати тобі рівень «Учасник» (Contributor), щоб заповнити анкету.";
-    else if (S.timedOut && !S.pLoaded) msg = "Дані поки не завантажилися. Щойно з’єднання з’явиться, усе оновиться саме.";
-    nt.textContent = msg; nt.hidden = !msg || org || locked;
-
-    if (showWait) $("#my-card").replaceChildren(profileCard(me, "me"));
-    if (showReveal) renderReveal();
-    renderEvent();
-    renderPeople();
-    renderAdmin();
+  function adminError(x, fallback) {
+    if (x.code === "bad_password") { leaveOrg(); return "Пароль змінився. Увійди ще раз."; }
+    if (x.code === "too_few") return "Потрібно щонайменше 3 учасники.";
+    if (x.code === "network") return "Не вдалося з’єднатися. Перевір інтернет.";
+    return fallback;
   }
 
-  /* ---------- Дії організатора ---------- */
   async function removeParticipant(id) {
     if (!isOrg() || S.busy || S.pendingRemove !== id) return;
     const name = S.participants.get(id)?.name || "Без імені";
     S.busy = true; S.pendingRemove = null; render();
     try {
-      await S.db.doc("participants/" + id).delete();
-      try { await S.db.doc("assignments/" + id).delete(); } catch {}
+      await adminCall("delete", { id });
+      if (id === S.myId) { S.me = null; S.myId = null; S.ward = null; S.token = null; store.set(TOKEN_KEY, ""); }
       setStatus(`Анкету «${name}» видалено.`, "ok");
-    } catch { setStatus("Не вдалося видалити анкету. Перевір з’єднання й спробуй ще раз.", "err"); }
-    finally { S.busy = false; render(); }
-  }
-
-  function shuffle(arr) {
-    const a = arr.slice();
-    const r = new Uint32Array(a.length);
-    crypto.getRandomValues(r);
-    for (let i = a.length - 1; i > 0; i--) { const j = r[i] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
-    return a;
+    } catch (x) { setStatus(adminError(x, "Не вдалося видалити анкету. Спробуй ще раз."), "err"); }
+    finally { S.busy = false; await refresh(); }
   }
 
   async function runDraw() {
     if (S.busy || !isOrg()) return;
-    const ids = [...S.participants.keys()];
-    if (ids.length < 3) return;
     S.busy = true; render(); setStatus("Котики перемішують папірці…");
     try {
-      const order = shuffle(ids);
-      const drawnAt = new Date().toISOString();
-      const old = await S.db.collection("assignments").get();
-      for (const d of old.docs) if (!ids.includes(d.id)) await S.db.doc("assignments/" + d.id).delete();
-      // одне коло: кожен дарує наступному, тож ніхто не випадає сам собі
-      for (let i = 0; i < order.length; i++) {
-        await S.db.doc("assignments/" + order[i]).set({ receiverId: order[(i + 1) % order.length], drawnAt });
-      }
-      await S.db.doc("draw/state").set({ ...stateBody(), status: "drawn", drawnAt, count: order.length });
+      await adminCall("draw");
       setStatus("Готово! Кожен учасник уже бачить свого підопічного.", "ok");
-    } catch {
-      setStatus("Жеребкування перервалося. Спробуй ще раз: пари перезапишуться повністю.", "err");
-    } finally { S.busy = false; render(); }
+    } catch (x) { setStatus(adminError(x, "Жеребкування не вдалося. Спробуй ще раз."), "err"); }
+    finally { S.busy = false; await refresh(); }
   }
 
   async function resetDraw() {
     if (S.busy || !isOrg()) return;
     S.busy = true; S.pendingReset = false; render(); setStatus("Збираємо папірці назад у шапку…");
     try {
-      const old = await S.db.collection("assignments").get();
-      for (const d of old.docs) await S.db.doc("assignments/" + d.id).delete();
-      await S.db.doc("draw/state").set({ ...stateBody(), status: "open" });
+      await adminCall("reset");
       setStatus("Пари скинуто. Можна додати нових учасників і перетягнути.", "ok");
-    } catch { setStatus("Не вдалося скинути жеребкування.", "err"); }
-    finally { S.busy = false; render(); }
-  }
-
-  function stateBody() {
-    const b = { status: S.draw.status || "open", budget: S.draw.budget || "", date: S.draw.date || "" };
-    if (S.draw.drawnAt) b.drawnAt = S.draw.drawnAt;
-    if (S.draw.count) b.count = S.draw.count;
-    return b;
+    } catch (x) { setStatus(adminError(x, "Не вдалося скинути жеребкування."), "err"); }
+    finally { S.busy = false; await refresh(); }
   }
 
   $("#a-save").addEventListener("click", async () => {
     if (!isOrg()) return;
-    const budget = withUah($("#a-budget").value), date = $("#a-date").value.trim();
     try {
-      await S.db.doc("draw/state").set({ ...stateBody(), budget, date });
+      await adminCall("settings", { budget: withUah($("#a-budget").value), date: $("#a-date").value.trim() });
       setStatus("Збережено.", "ok");
-    } catch { setStatus("Не вдалося зберегти налаштування.", "err"); }
+      await refresh();
+    } catch (x) { setStatus(adminError(x, "Не вдалося зберегти налаштування."), "err"); }
   });
 
   $("#org-open").addEventListener("click", () => { location.hash = "organizer"; });
@@ -1248,56 +1272,78 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const err = $("#org-err"); err.textContent = "";
     const v = $("#org-pass").value;
     if (!v) { err.textContent = "Введи пароль."; return; }
-    let h = "";
-    try { h = await sha256(v); } catch { err.textContent = "Браузер не зміг перевірити пароль. Відкрий сторінку в claude.ai."; return; }
-    if (h !== ORG_HASH) { err.textContent = "Пароль неправильний."; $("#org-pass").select(); return; }
-    S.orgUnlocked = true; sess.set("org-unlocked", ORG_HASH); $("#org-pass").value = "";
-    render(); window.scrollTo({ top: 0 });
+    if (!API_URL) { err.textContent = "Сторінку ще не підключено до таблиці."; return; }
+    const btn = $("#org-enter"); btn.disabled = true;
+    try {
+      await api("admin", { password: v, op: "check" });
+      S.orgPass = v; S.orgUnlocked = true; sess.set("org-pass", v); $("#org-pass").value = "";
+      render(); window.scrollTo({ top: 0 });
+    } catch (x) {
+      err.textContent = x.code === "bad_password" ? "Пароль неправильний." : x.code === "no_password" ? "Пароль організатора ще не встановлено в таблиці (меню «Таємний Санта»)." : "Не вдалося перевірити пароль. Спробуй ще раз.";
+      $("#org-pass").select();
+    } finally { btn.disabled = false; }
   });
   addEventListener("hashchange", () => { S.pendingRemove = null; S.pendingReset = false; render(); window.scrollTo({ top: 0 }); });
+
+  function render() {
+    const me = S.me;
+    const drawn = S.draw.status === "drawn";
+    const org = isOrg();
+    const locked = wantsOrg() && !S.orgUnlocked;
+    $("#org-lock").hidden = !locked;
+    const ready = (!API_URL || (S.pLoaded && S.meLoaded)) && !org && !locked;
+    document.querySelector(".steps").hidden = org || locked;
+    $("#people").hidden = locked;
+    $("#org-entry").hidden = org || locked;
+    if (org) $("#people").before($("#admin")); else $("#people").after($("#admin"));
+    const showForm = ready && (S.editing || (!me && !drawn));
+    const showWait = ready && !!me && !drawn && !S.editing;
+    const showReveal = ready && !!me && drawn && !S.editing;
+    const showLate = ready && !me && drawn && !S.editing && !!API_URL;
+
+    $("#view-form").hidden = !showForm;
+    $("#view-wait").hidden = !showWait;
+    $("#view-reveal").hidden = !showReveal;
+    $("#view-late").hidden = !showLate;
+    $("#restore").hidden = !!me || S.editing;
+    $("#f-cancel").hidden = !S.editing;
+    $("#form-title").textContent = S.editing ? "Оновити мій лист" : "Лист Санті-Котику";
+    $("#f-submit").textContent = S.editing ? "Зберегти зміни" : "Надіслати анкету й стати учасником";
+
+    const step = !me ? 1 : drawn ? 3 : 2;
+    [1, 2, 3].forEach(i => {
+      const li = $("#st" + i);
+      li.className = i < step || (i === 3 && drawn && me) ? "done" : i === step ? "now" : "";
+    });
+
+    const nt = $("#notice");
+    let msg = "";
+    if (!API_URL) msg = "Сторінку ще не підключено до Google Таблиці, тому анкети поки не зберігаються. Організатору: встав адресу скрипта у файл config.js.";
+    else if (S.failed && !S.pLoaded) msg = "Не вдається з’єднатися з таблицею. Перевір інтернет: сторінка спробує ще раз сама.";
+    nt.textContent = msg; nt.hidden = !msg || org || locked;
+
+    if (showWait) $("#my-card").replaceChildren(profileCard(me, "me"));
+    if (showReveal) renderReveal();
+    document.querySelectorAll(".mycode-slot").forEach(slot => {
+      const visible = (slot.closest("#view-wait") && showWait) || (slot.closest("#view-reveal") && showReveal);
+      slot.replaceChildren(...(visible && S.token ? [codeBlock()] : []));
+    });
+    renderEvent();
+    renderPeople();
+    renderAdmin();
+  }
 
   /* ---------- Старт ---------- */
   buildForm();
   render();
-
   (async () => {
-    const claude = window.claude;
-    if (!claude?.use) { render(); return; }
-    const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
-    S.db = db; S.user = user;
-    if (!db) { render(); return; }
-    S.uid = user ? await user.id() : null;
-    if (!S.uid) { S.db = null; render(); return; }
-    S.canEdit = user ? await user.canEdit() : false;
-    const w = user ? await user.can("data.write") : null;
-    S.canWrite = w !== false;
-    if (user && !$("#f-name").value) {
-      try { const me = await user.me(); if (me?.name && !$("#f-name").value) $("#f-name").value = me.name; } catch {}
+    if (!API_URL) return;
+    if (S.orgPass) {
+      try { await api("admin", { password: S.orgPass, op: "check" }); S.orgUnlocked = true; }
+      catch { S.orgPass = null; sess.del("org-pass"); }
     }
-
-    const timer = setTimeout(() => { S.timedOut = true; render(); }, 10000);
-    db.collection("participants").onSnapshot((snap) => {
-      const m = new Map();
-      for (const d of snap.docs) m.set(d.id, d.data());
-      S.participants = m;
-      if (!snap.metadata.fromCache) { S.pLoaded = true; clearTimeout(timer); S.timedOut = false; }
-      else if (m.size) S.pLoaded = true;
-      if (S.pendingRemove && !m.has(S.pendingRemove)) S.pendingRemove = null;
-      render();
-    }, () => { S.pLoaded = true; clearTimeout(timer); render(); });
-
-    db.doc("draw/state").onSnapshot((snap) => {
-      S.draw = snap.exists ? { status: "open", ...snap.data() } : { status: "open" };
-      render();
-    }, () => {});
-
-    db.doc("assignments/" + S.uid).onSnapshot((snap) => {
-      S.assignment = snap.exists ? snap.data() : null;
-      if (!snap.metadata.fromCache) S.aLoaded = true;
-      render();
-    }, () => { S.aLoaded = true; render(); });
-
-    render();
+    await refresh();
+    startPolling();
   })();
 })();
 </script>
