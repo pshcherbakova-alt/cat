@@ -257,6 +257,19 @@ button, input, textarea { font: inherit; }
   border: 1px solid var(--line); background: var(--night); color: var(--snow);
   border-radius: 10px; padding: 9px 12px; width: 100%; font-size: 16px;
 }
+.money { position: relative; }
+.admin .mini .money input { padding-right: 52px; }
+.money .cur { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--gold); font-weight: 800; pointer-events: none; }
+.manage { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
+.manage h3 { font-size: 1.1rem; font-weight: 800; color: #ffe9a8; }
+.mlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mlist li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--night-3); border: 1px solid var(--line); }
+.mlist li svg { width: 38px; height: auto; flex: none; }
+.mlist .mname { flex: 1 1 140px; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.mlist .ask { flex: 1 1 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(224, 72, 95, .14); border: 1px solid rgba(224, 72, 95, .55); }
+.mlist .ask p { font-weight: 700; }
+.mlist .ask .warn { font-weight: 600; color: var(--frost); font-size: .9rem; }
+.mlist .ask .btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .status { font-size: .92rem; color: var(--frost); min-height: 1.4em; }
 .status.ok { color: #8ee0b6; }
 .status.err { color: #ff9aa9; }
@@ -441,12 +454,17 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     </div>
     <div><button class="btn ghost small" id="org-close" type="button">← До моєї анкети</button></div>
     <div class="row">
-      <div class="mini"><label for="a-budget">Бюджет подарунка</label><input id="a-budget" type="text" maxlength="40" placeholder="до 1000 грн"></div>
+      <div class="mini"><label for="a-budget">Бюджет подарунка</label><div class="money"><input id="a-budget" type="text" maxlength="36" placeholder="до 1000"><span class="cur" aria-hidden="true">грн</span></div></div>
       <div class="mini"><label for="a-date">Дата обміну</label><input id="a-date" type="text" maxlength="60" placeholder="18 грудня, корпоратив"></div>
       <button class="btn ghost small" id="a-save" type="button">Зберегти</button>
     </div>
     <div class="row" id="a-draw-row"></div>
     <p class="status" id="a-status" role="status"></p>
+    <div class="manage">
+      <h3>Анкети учасників</h3>
+      <p class="sub">Тут можна видалити анкету, наприклад дублікат або анкету людини, яка вибула. Перед видаленням сторінка перепитає.</p>
+      <div id="a-forms"></div>
+    </div>
   </section>
 
   <div id="org-entry" class="org-entry" hidden>
@@ -950,15 +968,6 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       li.append(svgNode(catSVG(p.avatar, { uid: "l" + i, hat: false })));
       li.append(el("span", { class: "pname", text: p.name || "Без імені", title: p.name || "" }));
       if (id === S.uid) li.append(el("span", { class: "you", text: "ти" }));
-      else if (isOrg()) {
-        const confirm = S.pendingRemove === id;
-        li.append(el("button", {
-          type: "button", class: "rm" + (confirm ? " confirm" : ""),
-          "aria-label": confirm ? `Підтвердити видалення: ${p.name}` : `Видалити учасника ${p.name}`,
-          text: confirm ? "Видалити?" : "✕",
-          onclick: () => removeParticipant(id),
-        }));
-      }
       ul.append(li);
     });
     w.append(ul);
@@ -976,7 +985,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   }
 
   function renderEvent() {
-    $("#r-budget").textContent = S.draw.budget || "до 1000 грн";
+    $("#r-budget").textContent = withUah(S.draw.budget || "") || "до 1000 грн";
     $("#r-date").textContent = S.draw.date || "18 грудня, на корпоративі";
     $("#event").hidden = isOrg() || (wantsOrg() && !S.orgUnlocked);
   }
@@ -1056,7 +1065,8 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     a.hidden = !isOrg();
     if (a.hidden) return;
     const bud = $("#a-budget"), dt = $("#a-date");
-    if (document.activeElement !== bud) bud.value = S.draw.budget || "";
+    if (document.activeElement !== bud) bud.value = stripUah(S.draw.budget || "");
+    renderForms();
     if (document.activeElement !== dt) dt.value = S.draw.date || "";
     const row = $("#a-draw-row"); row.replaceChildren();
     const n = S.participants.size;
@@ -1079,6 +1089,40 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     }
     row.querySelectorAll("button").forEach(b => { if (S.busy) b.disabled = true; });
   }
+  function stripUah(v) { return String(v).replace(/\s*(грн|гривень|гривні|uah|₴)\.?\s*$/i, "").trim(); }
+  function withUah(v) { const s = stripUah(v); return s ? s + " грн" : ""; }
+
+  function renderForms() {
+    const box = $("#a-forms"); box.replaceChildren();
+    const list = sortedParticipants();
+    if (!list.length) { box.append(el("p", { class: "sub", text: "Анкет поки немає." })); return; }
+    const ul = el("ul", { class: "mlist" });
+    list.forEach(([id, p], i) => {
+      const name = p.name || "Без імені";
+      const li = el("li");
+      li.append(svgNode(catSVG(p.avatar, { uid: "m" + i, hat: false })));
+      li.append(el("span", { class: "mname", text: name + (id === S.uid ? " (твоя анкета)" : "") }));
+      if (S.pendingRemove !== id) {
+        li.append(el("button", {
+          type: "button", class: "btn ghost small", text: "Видалити анкету",
+          "aria-label": `Видалити анкету: ${name}`,
+          onclick: () => { S.pendingRemove = id; render(); const b = document.querySelector("#a-forms .ask .btn"); if (b) b.focus(); },
+        }));
+      } else {
+        const ask = el("div", { class: "ask", role: "alertdialog", "aria-label": "Підтвердження видалення" });
+        ask.append(el("p", { text: `Точно видалити анкету «${name}»? Відновити її не вийде.` }));
+        if (S.draw.status === "drawn") ask.append(el("p", { class: "warn", text: "Жеребкування вже відбулося. Після видалення скинь пари й проведи жеребкування заново, інакше чийсь Санта залишиться без підопічного." }));
+        ask.append(el("div", { class: "btns" },
+          el("button", { type: "button", class: "btn small", text: "Так, видалити", disabled: S.busy ? "" : null, onclick: () => removeParticipant(id) }),
+          el("button", { type: "button", class: "btn ghost small", text: "Ні, залишити", onclick: () => { S.pendingRemove = null; render(); } }),
+        ));
+        li.append(ask);
+      }
+      ul.append(li);
+    });
+    box.append(ul);
+  }
+
   function setStatus(text, kind = "") { const s = $("#a-status"); s.textContent = text; s.className = "status " + kind; }
 
   function render() {
@@ -1128,11 +1172,15 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
 
   /* ---------- Дії організатора ---------- */
   async function removeParticipant(id) {
-    if (!isOrg()) return;
-    if (S.pendingRemove !== id) { S.pendingRemove = id; render(); return; }
-    S.pendingRemove = null;
-    try { await S.db.doc("participants/" + id).delete(); setStatus("Учасника видалено.", "ok"); }
-    catch { setStatus("Не вдалося видалити учасника.", "err"); }
+    if (!isOrg() || S.busy || S.pendingRemove !== id) return;
+    const name = S.participants.get(id)?.name || "Без імені";
+    S.busy = true; S.pendingRemove = null; render();
+    try {
+      await S.db.doc("participants/" + id).delete();
+      try { await S.db.doc("assignments/" + id).delete(); } catch {}
+      setStatus(`Анкету «${name}» видалено.`, "ok");
+    } catch { setStatus("Не вдалося видалити анкету. Перевір з’єднання й спробуй ще раз.", "err"); }
+    finally { S.busy = false; render(); }
   }
 
   function shuffle(arr) {
@@ -1185,7 +1233,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
 
   $("#a-save").addEventListener("click", async () => {
     if (!isOrg()) return;
-    const budget = $("#a-budget").value.trim(), date = $("#a-date").value.trim();
+    const budget = withUah($("#a-budget").value), date = $("#a-date").value.trim();
     try {
       await S.db.doc("draw/state").set({ ...stateBody(), budget, date });
       setStatus("Збережено.", "ok");
