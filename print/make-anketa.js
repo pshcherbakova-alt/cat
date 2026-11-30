@@ -14,12 +14,26 @@ const TAGS = [
   'Шапка', 'Футболка', 'Шарф', 'Шоколад', 'Цукерки', 'Печиво', 'Мармелад',
 ];
 const box = '<span class="cb"></span>';
+const RED = '#c8102e';
+const cane = (cls) => `<svg class="cane ${cls}" viewBox="0 0 20 26" aria-hidden="true">
+  <path d="M7 24 V9 a5 5 0 0 1 10 0 v2" fill="none" stroke="#c9ced8" stroke-width="5.2" stroke-linecap="round"/>
+  <path d="M7 24 V9 a5 5 0 0 1 10 0 v2" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M7 24 V9 a5 5 0 0 1 10 0 v2" fill="none" stroke="${RED}" stroke-width="4.2" stroke-dasharray="2.2 2.2"/>
+</svg>`;
+const tree = (h, star = true) => `<svg viewBox="0 0 30 40" style="height:${h}mm;width:auto" aria-hidden="true">
+  <rect x="13" y="33" width="4" height="6" fill="#7a4a2a"/>
+  <path d="M15 5 L25 18 H20 L28 28 H22 L29 35 H1 L8 28 H2 L10 18 H5 Z" fill="#1d5a48"/>
+  <path d="M8 28 Q15 31 22 28 M10 18 Q15 21 20 18" stroke="#fff" stroke-width="1.2" fill="none" opacity=".8"/>
+  <circle cx="12" cy="23" r="1.4" fill="${RED}"/><circle cx="18" cy="25" r="1.4" fill="#f2c14e"/><circle cx="10" cy="31" r="1.4" fill="#f2c14e"/><circle cx="20" cy="32" r="1.4" fill="${RED}"/><circle cx="15" cy="14" r="1.2" fill="${RED}"/>
+  ${star ? '<path d="M15 0.5 l1.4 2.9 3.2.4-2.3 2.2.6 3.1L15 7.6l-2.9 1.5.6-3.1-2.3-2.2 3.2-.4z" fill="#f2c14e"/>' : ''}
+</svg>`;
 const lines = (n) => Array.from({ length: n }, () => '<div class="line"></div>').join('');
 
 const blank = (k) => `
-<div class="half"><div class="frame">
+<div class="half"><div class="wrap">${cane('tl')}${cane('tr')}${cane('bl')}${cane('br')}<div class="frame">
   <div class="head">${catSVG('ginger', { uid: 'h' + k })}
     <div class="title">Лист Санті-<span>Котику</span></div>
+    <div class="htrees">${tree(8)}${tree(6, false)}${tree(9)}</div>
     <div class="cap">ТАЄМНИЙ САНТА 2026</div>
   </div>
   <div class="row2">
@@ -37,12 +51,12 @@ const blank = (k) => `
     <div>
       <div class="q">Що б ти хотів(-ла) отримати?</div>${lines(2)}
       <div class="q">Чого точно не дарувати?</div>${lines(1)}
-      <div class="q">Хтось із родини теж грає? Хто?</div>${lines(1)}
       <div class="q">Записка для Санти (колір, розмір…)</div>${lines(1)}
+      <div class="forest">${tree(6)}${tree(8.5)}${tree(7, false)}${tree(10)}${tree(6, false)}${tree(8)}</div>
     </div>
   </div>
   <div class="foot"><span><b>Бюджет:</b> до 1000 грн · <b>Жеребкування:</b> 2 грудня · <b>Обмін:</b> 18 грудня, на корпоративі</span><span class="org">внесено на сайт ☐</span></div>
-</div></div>`;
+</div></div></div>`;
 
 const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lobster&family=Nunito:wght@400;600;700;800&family=Caveat:wght@700&display=swap">
@@ -52,12 +66,21 @@ const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
   html, body { margin: 0; }
   body { width: 210mm; height: 297mm; font-family: 'Nunito', Arial, sans-serif; color: #1c2a44; position: relative; overflow: hidden; }
   .half { height: 148.5mm; padding: 20mm; }
-  .frame { height: 100%; border: .7mm solid #1d5a48; border-radius: 3mm; padding: 3.4mm 4.4mm 2.6mm; display: flex; flex-direction: column; overflow: hidden; }
+  .wrap { position: relative; height: 100%; }
+  .frame { height: 100%; border: 2.6mm solid transparent; border-image: repeating-linear-gradient(45deg, ${RED} 0 2.4mm, #fff 2.4mm 4.8mm) 3; box-shadow: 0 0 0 .3mm ${RED}, inset 0 0 0 .3mm ${RED}; padding: 2.6mm 4mm 2.2mm; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
+  .cane { position: absolute; width: 8mm; height: 10.4mm; z-index: 2; }
+  .cane.tl { left: -3.4mm; top: -4.4mm; transform: rotate(-35deg); }
+  .cane.tr { right: -3.4mm; top: -4.4mm; transform: rotate(35deg) scaleX(-1); }
+  .cane.bl { left: -3.4mm; bottom: -4.4mm; transform: rotate(-145deg) scaleX(-1); }
+  .cane.br { right: -3.4mm; bottom: -4.4mm; transform: rotate(145deg); }
+  .htrees { display: flex; align-items: flex-end; gap: .6mm; margin-left: auto; }
+  .htrees + .cap { margin-left: 3mm; }
+  .forest { display: flex; align-items: flex-end; justify-content: flex-end; gap: 1.2mm; margin-top: 1mm; }
   .head { display: flex; align-items: center; gap: 2.5mm; background: #162543; color: #fff; border-radius: 2.2mm; padding: .8mm 3mm; }
   .head svg { width: 9.5mm; height: 9.5mm; flex: none; }
   .head .title { font-family: 'Lobster', cursive; font-size: 15pt; line-height: 1; }
   .head .title span { color: #f2c14e; }
-  .head .cap { margin-left: auto; color: #f2c14e; font-weight: 800; letter-spacing: .16em; font-size: 6.5pt; }
+  .head .cap { color: #f2c14e; font-weight: 800; letter-spacing: .16em; font-size: 6.5pt; }
   .q { font-family: 'Caveat', cursive; font-weight: 700; color: #1d5a48; font-size: 11.5pt; line-height: 1; margin: 1.6mm 0 .2mm; }
   .q i { font-family: 'Nunito', sans-serif; font-style: normal; font-size: 6.3pt; color: #52627f; font-weight: 600; }
   .q.small { margin-top: 1mm; }
