@@ -520,6 +520,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       <p class="sub" style="margin-top:6px">Цей розділ відкривається лише з паролем організатора. Пари тут не показуються, тож ти теж граєш чесно.</p>
     </div>
     <div><button class="btn ghost small" id="org-close" type="button">← До моєї анкети</button></div>
+    <p class="notice test" id="a-outdated" hidden>Скрипт у таблиці застарів, або нову версію не розгорнуто. Встав свіжий <b>Code.gs</b> в Apps Script, у таблиці виконай «🎅 Таємний Санта → 1. Підготувати таблицю» і «3. Дозволити надсилання пошти», потім <b>Розгорнути → Керувати розгортаннями → ✏️ → Нова версія → Розгорнути</b>.</p>
 
     <div class="block">
       <h3>Режим гри</h3>
@@ -990,7 +991,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     } catch { S.failed = true; }
     if (isOrg()) {
       try { await loadAdmin(); }
-      catch (x) { if (x.code === "bad_password") { leaveOrg(); return; } }
+      catch (x) {
+        if (x.code === "bad_password") { leaveOrg(); return; }
+        if (x.code === "unknown_action") S.admin = { ...S.admin, outdated: true };
+      }
     }
     if (S.token) {
       try {
@@ -1266,9 +1270,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   const adminCall = (op, extra = {}) => api("admin", { password: S.orgPass, op, ...extra });
   const isTest = () => (S.draw.mode || "test") !== "live";
 
+  const SCRIPT_VERSION = 3; // має збігатися з SCRIPT_VERSION у apps-script/Code.gs
   async function loadAdmin() {
     const r = await adminCall("info");
-    S.admin = { settings: r.settings || {}, families: r.families || [], people: r.people || [], quota: r.quota, mailStatus: r.mailStatus || { ok: 0, bad: 0, none: 0 }, loaded: true };
+    S.admin = { settings: r.settings || {}, families: r.families || [], people: r.people || [], quota: r.quota, mailStatus: r.mailStatus || { ok: 0, bad: 0, none: 0 }, loaded: true, outdated: r.version !== SCRIPT_VERSION };
     S.famPick = new Set([...S.famPick].filter(id => S.admin.people.some(p => p.id === id)));
   }
   const nameOf = (id) => (S.admin.people.find(p => p.id === id) || {}).name || "—";
@@ -1293,6 +1298,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const parts = [`Надіслано листів: ${r.sent || 0}.`];
     if (r.noEmail && r.noEmail.length) parts.push("Без пошти: " + r.noEmail.join(", ") + ".");
     if (r.failed && r.failed.length) parts.push("Не вдалося надіслати: " + r.failed.join(", ") + (r.stopped === "quota" ? " (вичерпано ліміт пошти на сьогодні)." : "."));
+    if (r.reason) parts.push("Причина: " + r.reason);
     return parts.join(" ");
   }
   function adminError(x, fallback) {
@@ -1304,7 +1310,12 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       case "invalid_email": return "Перевір адресу пошти.";
       case "mail_permission": return "Немає дозволу на надсилання пошти. У таблиці вибери «🎅 Таємний Санта → 3. Дозволити надсилання пошти».";
       case "network": return "Не вдалося з’єднатися. Перевір інтернет.";
-      default: return fallback;
+      case "pdf_failed": return "Не вдалося створити PDF. Причина від Google: " + (x.message || "невідома") + ". Виконай у таблиці «🎅 Таємний Санта → 3. Дозволити надсилання пошти».";
+      case "mail_failed": return "Google не дозволив надіслати лист. Причина: " + String(x.message || "невідома").replace(/\.+$/, "") + (/авториз|дозвіл|permission|authori/i.test(x.message || "") ? ". Виконай у таблиці «🎅 Таємний Санта → 3. Дозволити надсилання пошти» і розгорни нову версію." : "");
+      case "unknown_action": return "Скрипт у таблиці застарів: встав свіжий Code.gs і розгорни нову версію (Розгорнути → Керувати розгортаннями → ✏️ → Нова версія).";
+      case "bad_response": return "Скрипт відповів несподівано. Найчастіше це означає, що не надано дозвіл або не розгорнуто нову версію: виконай у таблиці «🎅 Таємний Санта → 3. Дозволити надсилання пошти», потім Розгорнути → Керувати розгортаннями → ✏️ → Нова версія.";
+      case "server_error": return "Помилка в скрипті таблиці: " + (x.message || "невідома") + ".";
+      default: return fallback + (x.code ? ` (код: ${x.code}${x.message ? ", " + x.message : ""})` : "");
     }
   }
 
@@ -1334,6 +1345,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     a.hidden = !isOrg();
     if (a.hidden) return;
     const A = S.admin, test = isTest();
+    $("#a-outdated").hidden = !A.outdated;
     const n = A.loaded ? A.people.length : S.participants.size;
     const drawn = S.draw.status === "drawn";
 

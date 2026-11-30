@@ -6,6 +6,9 @@
  * тільки його підопічного. Як встановити — дивись apps-script/README.md.
  */
 
+// Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
+const SCRIPT_VERSION = 3;
+
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
 const SHEET_SETTINGS = 'Налаштування (сторінка)';
@@ -67,13 +70,21 @@ function setPassword() {
 /** Запусти один раз: Google попросить дозвіл на надсилання пошти від твого імені. */
 function authorize() {
   const left = MailApp.getRemainingDailyQuota();
-  SpreadsheetApp.getUi().alert('Дозвіл є. Сьогодні можна надіслати ще листів: ' + left + '.');
+  Utilities.newBlob('<p>test</p>', 'text/html', 'test.html').getAs('application/pdf'); // перевірка створення PDF
+  SpreadsheetApp.getUi().alert('Дозвіл є, PDF створюється. Сьогодні можна надіслати ще листів: ' + left + '.\n\nНе забудь розгорнути нову версію: Розгорнути → Керувати розгортаннями → ✏️ → Нова версія.');
+}
+
+/** Для перевірки з редактора: надсилає зразок картки на пошту власника таблиці. */
+function sendSampleToMe() {
+  const to = Session.getEffectiveUser().getEmail();
+  sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
+  SpreadsheetApp.getUi().alert('Зразок надіслано на ' + to);
 }
 
 /* ---------- Вебзапити від сторінки ---------- */
 
 function doGet() {
-  return json_({ ok: true, message: 'Таємний Санта працює' });
+  return json_({ ok: true, message: 'Таємний Санта працює', version: SCRIPT_VERSION });
 }
 
 function doPost(e) {
@@ -89,9 +100,9 @@ function doPost(e) {
       default: return json_({ ok: false, error: 'unknown_action' });
     }
   } catch (x) {
-    if (x && x.code) return json_({ ok: false, error: x.code });
+    if (x && x.code) return json_({ ok: false, error: x.code, message: x.message ? errText_(x.message) : undefined });
     console.error(x);
-    return json_({ ok: false, error: 'server_error' });
+    return json_({ ok: false, error: 'server_error', message: errText_(x) });
   }
 }
 
@@ -100,7 +111,7 @@ function state_() {
   const all = readSettings_();
   const pub = {};
   PUBLIC_SETTINGS.forEach(k => { pub[k] = all[k]; });
-  return { ok: true, participants: people, settings: pub };
+  return { ok: true, version: SCRIPT_VERSION, participants: people, settings: pub };
 }
 
 function me_(token) {
@@ -153,7 +164,7 @@ function admin_(req) {
       let families = [];
       try { families = JSON.parse(st.families || '[]'); } catch (x) { families = []; }
       return {
-        ok: true, quota: quota, settings: st, families: families,
+        ok: true, version: SCRIPT_VERSION, quota: quota, settings: st, families: families,
         people: readPeople_().map(p => ({ id: p.id, name: p.name, avatar: p.avatar, department: p.department, email: p.email, family: p.family, test: p.test === '1' })),
         mailStatus: readPairs_().reduce((acc, p) => { acc[p.mail ? (/ok$/.test(p.mail) ? 'ok' : 'bad') : 'none']++; return acc; }, { ok: 0, bad: 0, none: 0 }),
       };
@@ -226,12 +237,7 @@ function admin_(req) {
     case 'testMail': {
       const to = String(req.to || '').trim();
       if (!validEmail_(to)) throw { code: 'invalid_email' };
-      const sample = {
-        name: 'Мурченко Барсик', department: 'Відділ ловлі червоної крапки', hobbies: ['Книжки', 'Кава й чай'], hobbyExtra: 'Рибалка на щуку',
-        wishes: 'Теплі шкарпетки з котиками, гарний чай', avoid: 'Цитрусові, ще одну чашку', note: 'Люблю зелений колір, розмір M',
-      };
-      try { sendCard_(to, 'Тестовий отримувач', sample, readSettings_(), true); }
-      catch (x) { throw { code: 'mail_permission' }; }
+      sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
       return { ok: true };
     }
 
@@ -315,7 +321,7 @@ function normDept_(s) {
 function sendMails_() {
   const st = readSettings_();
   const live = st.mode === 'live';
-  const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '' };
+  const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '', reason: '' };
   if (!live && !validEmail_(st.testEmail)) { out.stopped = 'no_test_email'; return out; }
   let quota;
   try { quota = MailApp.getRemainingDailyQuota(); } catch (x) { out.stopped = 'mail_permission'; return out; }
@@ -339,13 +345,27 @@ function sendMails_() {
       console.error(x);
       ps.getRange(p._row, 3).setValue('error');
       out.failed.push(giver.name);
+      if (!out.reason) out.reason = errText_(x && x.message ? x.message : x);
     }
   }
   return out;
 }
 
+function sampleWard_() {
+  return {
+    name: 'Мурченко Барсик', department: 'Відділ ловлі червоної крапки', hobbies: ['Книжки', 'Кава й чай'], hobbyExtra: 'Рибалка на щуку',
+    wishes: 'Теплі шкарпетки з котиками, гарний чай', avoid: 'Цитрусові, ще одну чашку', note: 'Люблю зелений колір, розмір M',
+  };
+}
+
+function errText_(x) {
+  return String(x && x.message ? x.message : x).replace(/\s+/g, ' ').slice(0, 240);
+}
+
 function sendCard_(to, giverName, ward, st, isTest) {
-  const pdf = Utilities.newBlob(cardHtml_(ward, st), 'text/html', 'card.html').getAs('application/pdf').setName('Santa-card.pdf');
+  let pdf;
+  try { pdf = Utilities.newBlob(cardHtml_(ward, st), 'text/html', 'card.html').getAs('application/pdf').setName('Santa-card.pdf'); }
+  catch (x) { throw { code: 'pdf_failed', message: errText_(x) }; }
   const e = escapeHtml_;
   const subject = (isTest ? '[ТЕСТ] ' : '') + 'Таємний Санта 2026: твій підопічний';
   const testNote = isTest ? '<p style="background:#fff3cd;padding:8px 12px;border-radius:8px"><b>Тестовий лист.</b> Справжні учасники його не отримують. Призначався для: ' + e(giverName) + '.</p>' : '';
@@ -355,7 +375,9 @@ function sendCard_(to, giverName, ward, st, isTest) {
     '<ul><li>Бюджет: <b>' + e(st.budget) + '</b></li><li>Обмін подарунками: <b>' + e(st.date) + '</b></li></ul>' +
     '<p>Упакуй подарунок святково й підпиши, кому він (ім’я та відділ), а від кого не пиши. Тримай у таємниці, кому ти дариш.</p>' +
     '<p>Гарного настрою! 🎅🐈</p></div>';
-  MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, body: 'Привіт, ' + giverName + '! Анкета твого підопічного у вкладенні (PDF).', attachments: [pdf], name: 'Таємний Санта' });
+  try {
+    MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, body: 'Привіт, ' + giverName + '! Анкета твого підопічного у вкладенні (PDF).', attachments: [pdf], name: 'Таємний Санта' });
+  } catch (x) { throw { code: 'mail_failed', message: errText_(x) }; }
 }
 
 function cardHtml_(ward, st) {
