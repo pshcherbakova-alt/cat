@@ -7,7 +7,7 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 8;
+const SCRIPT_VERSION = 9;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
@@ -233,6 +233,20 @@ function admin_(req) {
       return { ok: true };
     });
 
+    case 'setEmail': return withLock_(() => {
+      const email = String(req.email || '').trim();
+      if (!validEmail_(email)) throw { code: 'invalid_email' };
+      const p = readPeople_().find(x => x.id === String(req.id || ''));
+      if (!p) throw { code: 'not_found' };
+      sheet_(SHEET_PEOPLE).getRange(p._row, PEOPLE_COLS.indexOf('email') + 1).setValue(email);
+      return { ok: true };
+    });
+
+    case 'findEmails': return withLock_(() => {
+      const found = repairEmails_();
+      return { ok: true, found: found, missing: readPeople_().filter(p => !validEmail_(p.email)).map(p => p.name) };
+    });
+
     case 'delete': return withLock_(() => {
       removePeople_([String(req.id || '')]);
       return { ok: true };
@@ -362,6 +376,7 @@ function sendMails_() {
   const st = readSettings_();
   const live = st.mode === 'live';
   const t0 = Date.now();
+  try { withLock_(repairEmails_); } catch (x) { console.error(x); }
   const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '', reason: '', noAvatar: false, fallback: false, fallbackReason: '', left: 0 };
   if (!live && !validEmail_(st.testEmail)) { out.stopped = 'no_test_email'; return out; }
   let quota;
@@ -767,6 +782,59 @@ function cleanProfile_(p) {
     wishes: str_(p.wishes, 800), avoid: str_(p.avoid, 400), note: str_(p.note, 400),
     department: str_(p.department, 90), email: String(p.email || '').trim().slice(0, 120), family: str_(p.family, 200),
   };
+}
+
+const EMAIL_RE_ = /[^\s@<>"',;:()\[\]]+@[^\s@<>"',;:()\[\]]+\.[A-Za-z]{2,}/;
+
+function nameKey_(s) {
+  return String(s || '').toLowerCase().replace(/[’ʼ`]/g, "'").replace(/[^a-zа-яіїєґё'\s-]/gi, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+}
+
+/**
+ * Шукає пошту для учасників, у яких її немає:
+ * 1) у їхньому ж рядку (раптом пошта потрапила в інший стовпчик);
+ * 2) на інших аркушах цієї таблиці, у рядку з тим самим ім'ям (наприклад, у відповідях старої Google Форми).
+ * Пошта підставляється, лише якщо для імені знайдено рівно одну адресу. Повертає кількість знайдених.
+ */
+function repairEmails_() {
+  const sh = sheet_(SHEET_PEOPLE);
+  const n = sh.getLastRow();
+  if (n < 2) return 0;
+  const width = Math.max(sh.getLastColumn(), PEOPLE_COLS.length);
+  const rows = sh.getRange(2, 1, n - 1, width).getValues();
+  const emailCol = PEOPLE_COLS.indexOf('email'), nameCol = PEOPLE_COLS.indexOf('name');
+  const pick = (cells) => cells.map(v => (String(v).match(EMAIL_RE_) || [])[0]).find(Boolean);
+  let fixed = 0;
+  const left = [];
+  rows.forEach((r, i) => {
+    if (!r[0] || validEmail_(r[emailCol])) return;
+    const m = pick(r.filter((_, j) => j !== 1)); // стовпчик B (особистий код) не чіпаємо
+    if (m) { sh.getRange(i + 2, emailCol + 1).setValue(m); fixed++; } else left.push(i);
+  });
+  if (!left.length) return fixed;
+
+  const ours = [SHEET_PEOPLE, SHEET_PAIRS, SHEET_SETTINGS];
+  const byName = {};
+  SpreadsheetApp.getActive().getSheets().forEach(other => {
+    if (ours.indexOf(other.getName()) >= 0) return;
+    const lr = other.getLastRow(), lc = other.getLastColumn();
+    if (!lr || !lc || lr * lc > 200000) return;
+    other.getRange(1, 1, lr, lc).getValues().forEach(r => {
+      const email = pick(r);
+      if (!email) return;
+      r.forEach(v => {
+        const k = nameKey_(v);
+        if (!k || k.indexOf('@') >= 0) return;
+        (byName[k] = byName[k] || {})[email.toLowerCase()] = email;
+      });
+    });
+  });
+  left.forEach(i => {
+    const hits = byName[nameKey_(rows[i][nameCol])];
+    const list = hits ? Object.keys(hits) : [];
+    if (list.length === 1) { sh.getRange(i + 2, emailCol + 1).setValue(hits[list[0]]); fixed++; }
+  });
+  return fixed;
 }
 
 function validEmail_(s) {
