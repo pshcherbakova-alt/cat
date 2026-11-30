@@ -456,7 +456,7 @@ function cardHtml_(ward, st) {
           (ward.department ? '<p style="margin:6px 0 0 0;font-family:' + SANS + ';font-size:15px;color:' + SOFT + '">' + e(ward.department) + '</p>' : '') +
         '</td>' +
       '</tr></table>' +
-      section('Хобі', hobbyBody) +
+      section('Хобі та уподобання', hobbyBody) +
       section('Хоче отримати', e(ward.wishes)) +
       section('Чого не дарувати', e(ward.avoid)) +
       section('Записка для Санти', e(ward.note)) +

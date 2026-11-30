@@ -412,10 +412,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       </div>
 
       <div class="field">
-        <span class="label" id="lbl-hobby">Твої хобі</span>
-        <span class="hint">Познач, що тобі близьке, і допиши своє.</span>
+        <span class="label" id="lbl-hobby">Хобі та уподобання</span>
+        <span class="hint">Познач, що тобі близьке: хобі, речі з одягу, солодощі. Можна дописати своє.</span>
         <div class="chips" id="f-chips" role="group" aria-labelledby="lbl-hobby"></div>
-        <input type="text" id="f-hobby-extra" maxlength="200" placeholder="Ще щось: в’язання, рибалка на щуку, ретро-авто…" aria-label="Інші хобі">
+        <input type="text" id="f-hobby-extra" maxlength="200" placeholder="Ще щось: в’язання, рибалка на щуку, улюблені цукерки…" aria-label="Інші хобі">
       </div>
 
       <div class="field">
@@ -652,11 +652,14 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   }
 
   const HOBBIES = [
-    "Книжки", "Кіно й серіали", "Музика", "Готування", "Спорт", "Подорожі", "Ігри", "Малювання", "Рукоділля", "Рослини", "Фотографія", "Кава й чай", "Танці", "Технології",
-    "Футбол", "Спортзал", "Бокс і єдиноборства", "Велоспорт", "Біг", "Лижі й сноуборд", "Риболовля", "Зимова рибалка", "Спінінг", "Фідер і короп", "Нахлист", "Рибалка з човна", "Рибальські снасті", "Кемпінг і походи",
-    "Автомобілі", "Мотоцикли", "Майстрування й інструменти", "Гриль і барбекю", "Крафтове пиво", "Віскі й коньяк",
-    "Відеоігри", "Настільні ігри", "Шахи", "Гаджети й електроніка", "Дрони й 3D-друк", "Годинники", "Збірні моделі", "Страйкбол", "Догляд за бородою",
-    "Котики, звісно",
+    // хобі
+    "Книжки", "Кіно й серіали", "Музика", "Готування", "Спорт", "Футбол", "Спортзал", "Біг", "Велоспорт", "Подорожі", "Кемпінг і походи",
+    "Малювання", "Рукоділля", "Рослини", "Фотографія", "Танці", "Ігри", "Настільні ігри", "Шахи", "Майстрування й інструменти",
+    "Риболовля", "Зимова рибалка", "Спінінг", "Гриль і барбекю", "Кава й чай", "Крафтове пиво", "Догляд за бородою", "Котики, звісно",
+    // з одягу
+    "Шкарпетки", "Шапка", "Футболка", "Шарф", "Рукавиці", "Теплий плед",
+    // солодощі
+    "Шоколад", "Цукерки", "Печиво", "Вафлі", "Мармелад", "Тістечка", "Мед",
   ];
 
   /* ---------- DOM helpers ---------- */
@@ -1061,8 +1064,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     S.form.avatar = catById(p.avatar).id; syncAvatar();
     const hs = Array.isArray(p.hobbies) ? p.hobbies : [];
     S.form.hobbies = new Set(hs.filter(h => HOBBIES.includes(h)));
+    // теги, яких у списку вже немає, не губимо: переносимо їх у поле «Ще щось»
+    const dropped = hs.filter(h => !HOBBIES.includes(h));
     for (const b of $("#f-chips").children) b.setAttribute("aria-pressed", String(S.form.hobbies.has(b.textContent)));
-    $("#f-hobby-extra").value = p.hobbyExtra || "";
+    $("#f-hobby-extra").value = [p.hobbyExtra || "", ...dropped].filter(Boolean).join(", ");
     $("#f-wish").value = p.wishes || "";
     $("#f-no").value = p.avoid || "";
     $("#f-note").value = p.note || "";
@@ -1139,7 +1144,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       hobbies.forEach(h => tags.append(el("span", { class: "tag", text: h })));
       const d = el("dd"); d.append(tags);
       if (p.hobbyExtra) d.append(el("div", { text: p.hobbyExtra, style: "margin-top:6px" }));
-      dl.append(el("div", {}, el("dt", { text: "Хобі" }), d));
+      dl.append(el("div", {}, el("dt", { text: "Хобі та уподобання" }), d));
     }
     if (p.wishes) dl.append(el("div", {}, el("dt", { text: "Хоче отримати" }), el("dd", { text: p.wishes })));
     if (p.avoid) dl.append(el("div", {}, el("dt", { text: "Не дарувати" }), el("dd", { text: p.avoid })));
