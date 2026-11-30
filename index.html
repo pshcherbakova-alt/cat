@@ -1299,6 +1299,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     if (r.noEmail && r.noEmail.length) parts.push("Без пошти: " + r.noEmail.join(", ") + ".");
     if (r.failed && r.failed.length) parts.push("Не вдалося надіслати: " + r.failed.join(", ") + (r.stopped === "quota" ? " (вичерпано ліміт пошти на сьогодні)." : "."));
     if (r.reason) parts.push("Причина: " + r.reason);
+    if (r.noAvatar) parts.push("У PDF немає картинки котика: перевір, що GitHub Pages увімкнено, і виконай у таблиці «3. Дозволити надсилання пошти».");
     return parts.join(" ");
   }
   function adminError(x, fallback) {
@@ -1466,7 +1467,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   });
   $("#a-mailtest").addEventListener("click", () => {
     const to = $("#a-mailto").value.trim();
-    run("Надсилаю зразок…", () => adminCall("testMail", { to }), "Зразок надіслано. Перевір пошту й папку «Спам».", "Не вдалося надіслати зразок.");
+    run("Надсилаю зразок…", () => adminCall("testMail", { to }), r => "Зразок надіслано. Перевір пошту й папку «Спам»." + (r.avatar === false ? " Але картинка котика в PDF не з'явилась: перевір, що GitHub Pages увімкнено і сторінка відкривається, та виконай у таблиці «3. Дозволити надсилання пошти»." : ""), "Не вдалося надіслати зразок.");
   });
   $("#a-famadd").addEventListener("click", () => { const groups = [...S.admin.families, [...S.famPick]]; S.famPick = new Set(); saveFamilies(groups); });
 

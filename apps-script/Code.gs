@@ -71,7 +71,8 @@ function setPassword() {
 function authorize() {
   const left = MailApp.getRemainingDailyQuota();
   Utilities.newBlob('<p>test</p>', 'text/html', 'test.html').getAs('application/pdf'); // перевірка створення PDF
-  SpreadsheetApp.getUi().alert('Дозвіл є, PDF створюється. Сьогодні можна надіслати ще листів: ' + left + '.\n\nНе забудь розгорнути нову версію: Розгорнути → Керувати розгортаннями → ✏️ → Нова версія.');
+  const cat = avatarDataUri_('ginger') ? 'Картинки котиків завантажуються.' : 'УВАГА: картинки котиків не завантажились. Перевір, що GitHub Pages увімкнено і посилання на сторінку відкривається.';
+  SpreadsheetApp.getUi().alert('Дозвіл є, PDF створюється. Сьогодні можна надіслати ще листів: ' + left + '.\n' + cat + '\n\nНе забудь розгорнути нову версію: Розгорнути → Керувати розгортаннями → ✏️ → Нова версія.');
 }
 
 /** Для перевірки з редактора: надсилає зразок картки на пошту власника таблиці. */
@@ -238,7 +239,7 @@ function admin_(req) {
       const to = String(req.to || '').trim();
       if (!validEmail_(to)) throw { code: 'invalid_email' };
       sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
-      return { ok: true };
+      return { ok: true, avatar: !!avatarDataUri_('ginger') };
     }
 
     default: throw { code: 'unknown_action' };
@@ -321,7 +322,7 @@ function normDept_(s) {
 function sendMails_() {
   const st = readSettings_();
   const live = st.mode === 'live';
-  const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '', reason: '' };
+  const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '', reason: '', noAvatar: false };
   if (!live && !validEmail_(st.testEmail)) { out.stopped = 'no_test_email'; return out; }
   let quota;
   try { quota = MailApp.getRemainingDailyQuota(); } catch (x) { out.stopped = 'mail_permission'; return out; }
@@ -338,6 +339,7 @@ function sendMails_() {
     if (!validEmail_(to)) { ps.getRange(p._row, 3).setValue('no_email'); out.noEmail.push(giver.name); continue; }
     if (quota <= 0) { ps.getRange(p._row, 3).setValue('quota'); out.failed.push(giver.name); out.stopped = 'quota'; continue; }
     try {
+      if (!avatarDataUri_(ward.avatar)) out.noAvatar = true;
       sendCard_(to, giver.name, wardProfile_(ward), st, !live);
       ps.getRange(p._row, 3).setValue(live ? 'ok' : 'test-ok');
       out.sent++; quota--;
@@ -353,7 +355,7 @@ function sendMails_() {
 
 function sampleWard_() {
   return {
-    name: 'Мурченко Барсик', department: 'Відділ ловлі червоної крапки', hobbies: ['Книжки', 'Кава й чай'], hobbyExtra: 'Рибалка на щуку',
+    name: 'Мурченко Барсик', avatar: 'ginger', department: 'Відділ ловлі червоної крапки', hobbies: ['Книжки', 'Кава й чай'], hobbyExtra: 'Рибалка на щуку',
     wishes: 'Теплі шкарпетки з котиками, гарний чай', avoid: 'Цитрусові, ще одну чашку', note: 'Люблю зелений колір, розмір M',
   };
 }
@@ -380,21 +382,95 @@ function sendCard_(to, giverName, ward, st, isTest) {
   } catch (x) { throw { code: 'mail_failed', message: errText_(x) }; }
 }
 
+// Котики для PDF лежать у репозиторії (папка cats). Google не вміє малювати SVG, тому беремо готові PNG.
+const AVATAR_BASES = [
+  'https://pshcherbakova-alt.github.io/cat/cats/',
+  'https://raw.githubusercontent.com/pshcherbakova-alt/cat/claude/epic-thompson-s2y31n/cats/',
+];
+const AVATAR_IDS = ['ginger', 'black', 'grey', 'calico', 'choco', 'siamese', 'tabby', 'tuxedo', 'cream', 'blue', 'tortie', 'lilac', 'tangerine', 'bengal', 'smoky'];
+
+/** Повертає data:-адресу картинки котика або '' якщо завантажити не вдалося (тоді PDF буде без картинки). */
+function avatarDataUri_(id) {
+  try {
+    if (AVATAR_IDS.indexOf(id) < 0) id = 'ginger';
+    const cache = CacheService.getScriptCache();
+    const key = 'cat1-' + id;
+    let b64 = cache.get(key);
+    if (!b64) {
+      for (let i = 0; i < AVATAR_BASES.length && !b64; i++) {
+        try {
+          const r = UrlFetchApp.fetch(AVATAR_BASES[i] + id + '.png', { muteHttpExceptions: true });
+          if (r.getResponseCode() === 200) b64 = Utilities.base64Encode(r.getContent());
+        } catch (x) { console.error(x); }
+      }
+      if (b64 && b64.length < 90000) cache.put(key, b64, 21600);
+    }
+    return b64 ? 'data:image/png;base64,' + b64 : '';
+  } catch (x) {
+    console.error(x); // немає дозволу чи мережі: PDF створиться без картинки
+    return '';
+  }
+}
+
+/**
+ * Картка підопічного у стилі сторінки. Конвертер Google в PDF розуміє лише просту розмітку
+ * (таблиці, кольори, шрифти), тому без flex, заокруглень і SVG.
+ */
 function cardHtml_(ward, st) {
   const e = escapeHtml_;
-  const hobbies = (ward.hobbies || []).concat(ward.hobbyExtra ? [ward.hobbyExtra] : []).join(', ');
-  const row = (title, text) => text ? '<h3 style="margin:18px 0 4px;color:#1d5a48;font-size:15px">' + e(title) + '</h3><p style="margin:0;font-size:15px;line-height:1.5">' + e(text) + '</p>' : '';
-  return '<html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1c2a44;padding:20px">' +
-    '<div style="border:4px solid #b3304a;border-radius:18px;padding:28px">' +
-    '<p style="margin:0;color:#b3304a;font-size:12px;letter-spacing:2px">ТАЄМНИЙ САНТА 2026</p>' +
-    '<p style="margin:2px 0 0;font-size:14px;color:#52627f">Твій підопічний</p>' +
-    '<h1 style="margin:6px 0 2px;font-size:32px">' + e(ward.name) + '</h1>' +
-    (ward.department ? '<p style="margin:0;font-size:16px;color:#52627f">' + e(ward.department) + '</p>' : '') +
-    row('Хобі', hobbies) + row('Хоче отримати', ward.wishes) + row('Чого не дарувати', ward.avoid) + row('Записка для Санти', ward.note) +
-    '<hr style="margin:24px 0 14px;border:0;border-top:2px dashed #c9d4e6">' +
-    '<p style="margin:0;font-size:14px;line-height:1.5">Бюджет: <b>' + e(st.budget) + '</b><br>Обмін подарунками: <b>' + e(st.date) + '</b></p>' +
-    '<p style="margin:10px 0 0;font-size:13px;color:#52627f">Упакуй подарунок святково, підпиши, кому він (ім’я та відділ), а від кого не пиши. Це таємниця.</p>' +
-    '</div></body></html>';
+  const NIGHT = '#0e1930', NIGHT3 = '#1f3157', GOLD = '#f2c14e', BERRY = '#e0485f', BERRY_D = '#b3304a', PINE = '#1d5a48', PAPER = '#eef3fa', INK = '#1c2a44', SOFT = '#52627f';
+  const SANS = 'Arial,Helvetica,sans-serif', SERIF = 'Georgia,Times New Roman,serif';
+  const avatar = avatarDataUri_(ward.avatar);
+
+  const stripe = (cells) => {
+    const colors = [BERRY, '#f3f6fb', PINE, '#f3f6fb'];
+    let tds = '';
+    for (let i = 0; i < cells; i++) tds += '<td height="8" bgcolor="' + colors[i % 4] + '" style="background-color:' + colors[i % 4] + ';font-size:2px;line-height:2px">&nbsp;</td>';
+    return '<table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' + tds + '</tr></table>';
+  };
+  const section = (title, body) => body
+    ? '<p style="margin:16px 0 3px 0;font-family:' + SANS + ';font-size:11px;letter-spacing:2px;color:' + PINE + '"><b>' + e(title).toUpperCase() + '</b></p>' +
+      '<p style="margin:0;font-family:' + SANS + ';font-size:15px;line-height:1.5;color:' + INK + '">' + body + '</p>'
+    : '';
+  const chips = (ward.hobbies || []).map(h => '<span style="background-color:' + PINE + ';color:#ffffff;font-family:' + SANS + ';font-size:13px">&nbsp;' + e(h) + '&nbsp;</span>').join(' &nbsp;');
+  const hobbyBody = [chips, ward.hobbyExtra ? e(ward.hobbyExtra) : ''].filter(Boolean).join('<br>');
+
+  const fact = (label, value) => '<td width="50%" valign="top" bgcolor="' + NIGHT3 + '" style="background-color:' + NIGHT3 + ';padding:10px 14px">' +
+    '<p style="margin:0;font-family:' + SANS + ';font-size:10px;letter-spacing:2px;color:' + GOLD + '"><b>' + label + '</b></p>' +
+    '<p style="margin:3px 0 0 0;font-family:' + SANS + ';font-size:15px;color:#ffffff"><b>' + e(value) + '</b></p></td>';
+
+  return '<html><head><meta charset="utf-8"></head><body style="margin:0;padding:0">' +
+    '<table width="100%" cellpadding="0" cellspacing="0" border="0">' +
+    // шапка
+    '<tr><td bgcolor="' + NIGHT + '" style="background-color:' + NIGHT + ';padding:22px 26px 18px 26px">' +
+      '<p style="margin:0;font-family:' + SANS + ';font-size:11px;letter-spacing:4px;color:' + GOLD + '"><b>ТАЄМНИЙ САНТА 2026</b></p>' +
+      '<p style="margin:6px 0 0 0;font-family:' + SERIF + ';font-size:32px;font-style:italic;color:#ffffff">Твій підопічний</p>' +
+    '</td></tr>' +
+    '<tr><td>' + stripe(28) + '</td></tr>' +
+    // котик, ім'я, відділ
+    '<tr><td bgcolor="' + PAPER + '" style="background-color:' + PAPER + ';padding:22px 26px 6px 26px">' +
+      '<table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+        (avatar ? '<td width="150" valign="top"><img src="' + avatar + '" width="130" height="130" alt=""></td>' : '') +
+        '<td valign="middle">' +
+          '<p style="margin:0;font-family:' + SERIF + ';font-size:30px;font-style:italic;color:' + BERRY_D + '">' + e(ward.name) + '</p>' +
+          (ward.department ? '<p style="margin:6px 0 0 0;font-family:' + SANS + ';font-size:15px;color:' + SOFT + '">' + e(ward.department) + '</p>' : '') +
+        '</td>' +
+      '</tr></table>' +
+      section('Хобі', hobbyBody) +
+      section('Хоче отримати', e(ward.wishes)) +
+      section('Чого не дарувати', e(ward.avoid)) +
+      section('Записка для Санти', e(ward.note)) +
+    '</td></tr>' +
+    // умови гри
+    '<tr><td bgcolor="' + PAPER + '" style="background-color:' + PAPER + ';padding:18px 26px 0 26px">' +
+      '<table width="100%" cellpadding="0" cellspacing="6" border="0"><tr>' + fact('БЮДЖЕТ', st.budget) + fact('ОБМІН ПОДАРУНКАМИ', st.date) + '</tr></table>' +
+    '</td></tr>' +
+    '<tr><td bgcolor="' + PAPER + '" style="background-color:' + PAPER + ';padding:12px 26px 22px 26px">' +
+      '<p style="margin:0;font-family:' + SANS + ';font-size:13px;line-height:1.5;color:' + SOFT + '">Упакуй подарунок святково: папір, стрічка або гарний пакет. Підпиши, кому він (ім’я та відділ), а від кого не пиши. ' +
+      '<b style="color:' + BERRY_D + '">Тс-с-с, це таємниця!</b></p>' +
+    '</td></tr>' +
+    '<tr><td>' + stripe(28) + '</td></tr>' +
+    '</table></body></html>';
 }
 
 /* ---------- Допоміжне ---------- */
