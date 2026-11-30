@@ -1282,7 +1282,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   const adminCall = (op, extra = {}) => api("admin", { password: S.orgPass, op, ...extra });
   const isTest = () => (S.draw.mode || "test") !== "live";
 
-  const SCRIPT_VERSION = 10; // має збігатися з SCRIPT_VERSION у apps-script/Code.gs
+  const SCRIPT_VERSION = 11; // має збігатися з SCRIPT_VERSION у apps-script/Code.gs
   async function loadAdmin() {
     const r = await adminCall("info");
     S.admin = { settings: r.settings || {}, families: r.families || [], people: r.people || [], quota: r.quota, mailStatus: r.mailStatus || { ok: 0, bad: 0, none: 0 }, loaded: true, version: r.version, outdated: r.version !== SCRIPT_VERSION, duplicates: r.duplicates || [] };
@@ -1323,6 +1323,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       case "too_few": return "Потрібно щонайменше 3 учасники.";
       case "impossible": return "За такими правилами пари скласти не вдається: забагато людей з одного відділу або з однієї родини. Прибери частину груп або додай учасників.";
       case "already_drawn": return "Жеребкування вже проведено. Спершу відкоти його.";
+      case "live_mode": return "Тестових учасників можна додати лише в тестовому режимі.";
       case "invalid_email": return "Перевір адресу пошти.";
       case "mail_permission": return "Немає дозволу на надсилання пошти. У таблиці вибери «🎅 Таємний Санта → 3. Дозволити надсилання пошти».";
       case "network": return "Не вдалося з’єднатися. Перевір інтернет.";
@@ -1345,8 +1346,21 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   }
 
   const setMode = (mode) => run("Перемикаю режим…", () => adminCall("setMode", { mode }), mode === "live" ? "Тепер справжній режим. Пари скинуто." : "Повернулись у тестовий режим. Пари скинуто.", "Не вдалося змінити режим.");
-  const runDraw = () => run("Котики перемішують папірці…", () => adminCall("draw"), r => "Жеребкування проведено" + (r.mode === "live" ? ". " : " (тест). ") + mailSummary(r), "Жеребкування не вдалося. Спробуй ще раз.");
-  const resend = () => run("Надсилаю листи…", () => adminCall("resend"), mailSummary, "Не вдалося надіслати листи.");
+  // Google дає скрипту ~6 хвилин на запуск, тому велику розсилку сторінка сама продовжує частинами.
+  async function sendRest(r) {
+    let total = r.sent || 0, rounds = 0;
+    const failed = [...(r.failed || [])], noEmail = [...(r.noEmail || [])];
+    while (r.stopped === "time" && rounds < 20) {
+      rounds++;
+      setStatus(`Надіслано ${total} листів, надсилаю решту (${r.left || "…"}). Не закривай сторінку.`);
+      r = await adminCall("resend");
+      total += r.sent || 0; failed.push(...(r.failed || [])); noEmail.push(...(r.noEmail || []));
+    }
+    return { ...r, sent: total, failed: [...new Set(failed)], noEmail: [...new Set(noEmail)] };
+  }
+  const runDraw = () => run("Котики перемішують папірці й готують листи… Не закривай сторінку.", async () => sendRest(await adminCall("draw")), r => "Жеребкування проведено" + (r.mode === "live" ? ". " : " (тест). ") + mailSummary(r), "Жеребкування не вдалося. Спробуй ще раз.");
+  const resend = () => run("Надсилаю листи… Не закривай сторінку.", async () => sendRest(await adminCall("resend")), mailSummary, "Не вдалося надіслати листи.");
+  const seedTest = () => run("Додаю 100 тестових учасників…", () => adminCall("seedTest", { count: 100 }), r => `Додано тестових учасників: ${r.added}. Тепер натисни «Провести жеребкування». Листи прийдуть на пошту для тестових листів.`, "Не вдалося додати тестових учасників.");
   const resetDraw = () => run("Відкочую жеребкування…", () => adminCall("reset"), "Жеребкування відкочено. Анкети збережено, можна проводити знову.", "Не вдалося відкотити жеребкування.");
   const deleteTest = () => run("Видаляю тестові анкети…", () => adminCall("deleteTest"), r => `Видалено тестових анкет: ${r.removed || 0}. Пари скинуто.`, "Не вдалося видалити тестові анкети.");
   const saveFamilies = (groups) => run(null, () => adminCall("families", { groups }), "Групи збережено.", "Не вдалося зберегти групи.");
@@ -1375,7 +1389,11 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const ma = $("#a-mode-actions"); ma.replaceChildren();
     if (S.ask === "live") ma.append(askBox("Перейти до справжньої гри? Усі поточні пари буде скинуто. Тестові анкети краще видалити заздалегідь.", "Так, перейти", () => setMode("live")));
     else if (S.ask === "test") ma.append(askBox("Повернутись у тестовий режим? Поточні пари буде скинуто, листи учасникам більше не надсилатимуться.", "Так, повернутись", () => setMode("test")));
-    else ma.append(el("button", { type: "button", class: "btn small " + (test ? "gold" : "ghost"), text: test ? "Перейти до справжньої гри" : "Повернутись у тестовий режим", disabled: S.busy ? "" : null, onclick: () => { S.ask = test ? "live" : "test"; render(); } }));
+    else if (S.ask === "seed") ma.append(askBox("Додати 100 тестових учасників? Це вигадані анкети з позначкою ТЕСТ. Після жеребкування 100 листів з PDF прийдуть на пошту для тестових листів, розсилка триватиме кілька хвилин. Потім прибери їх кнопкою «Видалити всі тестові анкети».", "Так, додати 100", seedTest));
+    else {
+      ma.append(el("button", { type: "button", class: "btn small " + (test ? "gold" : "ghost"), text: test ? "Перейти до справжньої гри" : "Повернутись у тестовий режим", disabled: S.busy ? "" : null, onclick: () => { S.ask = test ? "live" : "test"; render(); } }));
+      if (test && !drawn) ma.append(el("button", { type: "button", class: "btn ghost small", text: "Додати 100 тестових учасників", disabled: S.busy ? "" : null, onclick: () => { S.ask = "seed"; render(); } }));
+    }
 
     // налаштування
     fillIf("#a-budget", stripUah(S.draw.budget || ""));

@@ -7,7 +7,7 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 10;
+const SCRIPT_VERSION = 11;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
@@ -254,6 +254,35 @@ function admin_(req) {
     });
 
     case 'dedupe': return withLock_(() => ({ ok: true, removed: dedupe_() }));
+
+    case 'seedTest': return withLock_(() => {
+      const st = readSettings_();
+      if (st.mode === 'live') throw { code: 'live_mode' };
+      if (st.status === 'drawn') throw { code: 'already_drawn' };
+      const n = Math.min(150, Math.max(1, Number(req.count) || 100));
+      const first = ['Мурчик', 'Пушок', 'Барсик', 'Сніжка', 'Мурка', 'Рижик', 'Вуглик', 'Пухнастик', 'Ласка', 'Тигрик'];
+      const last = ['Котенко', 'Мурченко', 'Вусатий', 'Хвостенко', 'Лапчук', 'Пухнастенко', 'Мяуренко', 'Кігтенко'];
+      const depts = ['IT', 'Бухгалтерія', 'Склад', 'Продажі', 'HR', 'Логістика', 'Маркетинг', 'Юридичний', 'Закупівлі', 'Сервіс'];
+      const hobbies = ['Книжки', 'Музика', 'Кава й чай', 'Шоколад', 'Шкарпетки', 'Настільні ігри', 'Готування', 'Подорожі', 'Печиво', 'Шарф'];
+      const now = new Date().toISOString();
+      const tag = Utilities.getUuid().slice(0, 4);
+      const rows = [];
+      for (let i = 0; i < n; i++) {
+        rows.push(toRow_({
+          id: Utilities.getUuid().slice(0, 8), token: Utilities.getUuid(),
+          name: first[i % first.length] + ' ' + last[Math.floor(i / first.length) % last.length] + ' (тест ' + (i + 1) + ')',
+          avatar: AVATAR_IDS[i % AVATAR_IDS.length], hobbies: [hobbies[i % 10], hobbies[(i + 3) % 10], hobbies[(i + 7) % 10]], hobbyExtra: '',
+          wishes: 'Тестове побажання: шоколад, теплі шкарпетки або гарний чай.', avoid: 'Тестова анкета', note: '',
+          joinedAt: now, updatedAt: now, department: depts[i % depts.length], email: 'santa-test-' + tag + '-' + (i + 1) + '@example.com',
+          family: '', test: '1', aliases: '',
+        }));
+      }
+      const sh = sheet_(SHEET_PEOPLE);
+      const start = sh.getLastRow() + 1;
+      if (start + n - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + n - 1 - sh.getMaxRows());
+      sh.getRange(start, 1, n, PEOPLE_COLS.length).setValues(rows);
+      return { ok: true, added: n };
+    });
 
     case 'delete': return withLock_(() => {
       removePeople_([String(req.id || '')]);
@@ -622,12 +651,15 @@ function fitSize_(secs, width, height) {
 /** PDF: спершу красива картка зі слайдів, а якщо вона не вдалась, проста з HTML. */
 function makeCardPdf_(ward, st) {
   let reason = '';
-  try {
-    const r = slidesPdf_(ward, st);
-    return { pdf: r.pdf, engine: 'slides', avatar: r.avatar, background: r.background, reason: '' };
-  } catch (x) {
-    console.error(x);
-    reason = errText_(x);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = slidesPdf_(ward, st);
+      return { pdf: r.pdf, engine: 'slides', avatar: r.avatar, background: r.background, reason: '' };
+    } catch (x) {
+      console.error(x);
+      reason = errText_(x);
+      if (attempt === 0) Utilities.sleep(2000); // Google іноді просить почекати, коли карток багато
+    }
   }
   try {
     const pdf = Utilities.newBlob(cardHtml_(ward, st), 'text/html', 'card.html').getAs('application/pdf').setName('Santa-card.pdf');
