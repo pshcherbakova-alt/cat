@@ -18,6 +18,13 @@ const RED = '#c8102e';
 // Рамка-гірлянда з ялинкових голочок: голочки генеруються вздовж периметра бланка (розміри в мм).
 const FW = 170, FH = 108.5, INSET = 1.7;
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const CANDY = '#d81b2b';
+const candy = (x, y, deg, k) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${deg.toFixed(1)}) scale(${k})">
+  <path d="M-1.1 0 L-2.3 -.85 L-2.15 .05 L-2.3 .85 Z M1.1 0 L2.3 -.85 L2.15 .05 L2.3 .85 Z" fill="${CANDY}" stroke="#8e0f1b" stroke-width=".12" stroke-linejoin="round"/>
+  <ellipse rx="1.25" ry=".95" fill="${CANDY}" stroke="#8e0f1b" stroke-width=".14"/>
+  <path d="M-.55 -.8 Q0 0 -.55 .8 M.25 -.92 Q.8 0 .25 .92" stroke="#fff" stroke-width=".26" fill="none" opacity=".9"/>
+  <ellipse cx="-.35" cy="-.42" rx=".35" ry=".14" fill="#fff" opacity=".55"/>
+</g>`;
 const garland = (() => {
   const greens = ['#1d5a48', '#24704f', '#2f7d5b', '#3d9a6e', '#174a3b'];
   const pts = [];
@@ -35,12 +42,9 @@ const garland = (() => {
         needles += `<line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="${(x + Math.cos(a) * l).toFixed(2)}" y2="${(y + Math.sin(a) * l).toFixed(2)}" stroke="${greens[Math.floor(rnd() * greens.length)]}"/>`;
       }
     }
-    for (let t = 9; t < len - 4; t += 19) {
-      const x = x1 + dx * t, y = y1 + dy * t;
-      berries += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r=".95" fill="#f2c14e" stroke="#b8860b" stroke-width=".2"/><circle cx="${(x - .3).toFixed(2)}" cy="${(y - .3).toFixed(2)}" r=".28" fill="#fff" opacity=".8"/>`;
-    }
+    for (let t = 9; t < len - 4; t += 19) berries += candy(x1 + dx * t, y1 + dy * t, Math.atan2(dy, dx) * 180 / Math.PI + 25, 1);
   });
-  const cone = (x, y) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#f2c14e" stroke="#b8860b" stroke-width=".25"/><circle cx="${x - .5}" cy="${y - .5}" r=".45" fill="#fff" opacity=".8"/>`;
+  const cone = (x, y) => candy(x, y, 45, 1.45);
   return `<svg class="garland" viewBox="0 0 ${FW} ${FH}" preserveAspectRatio="none" aria-hidden="true">${stems}<g stroke-width=".3" stroke-linecap="round">${needles}</g>${berries}${cone(INSET, INSET)}${cone(FW - INSET, INSET)}${cone(INSET, FH - INSET)}${cone(FW - INSET, FH - INSET)}</svg>`;
 })();
 const tree = (h, star = true) => `<svg viewBox="0 0 30 40" style="height:${h}mm;width:auto" aria-hidden="true">
@@ -98,7 +102,7 @@ const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
   .head { display: flex; align-items: center; gap: 2.5mm; background: #162543; color: #fff; border-radius: 2.2mm; padding: .8mm 3mm; }
   .head svg { width: 9.5mm; height: 9.5mm; flex: none; }
   .head .title { font-family: 'Lobster', cursive; font-size: 15pt; line-height: 1; }
-  .head .title span { color: #f2c14e; }
+  .head .title span { color: #ff3044; }
   .head .cap { color: #f2c14e; font-weight: 800; letter-spacing: .16em; font-size: 6.5pt; }
   .q { font-family: 'Caveat', cursive; font-weight: 700; color: #1d5a48; font-size: 11.5pt; line-height: 1; margin: 1.6mm 0 .2mm; }
   .q i { font-family: 'Nunito', sans-serif; font-style: normal; font-size: 6.3pt; color: #52627f; font-weight: 600; }
