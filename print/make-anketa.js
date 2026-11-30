@@ -15,11 +15,34 @@ const TAGS = [
 ];
 const box = '<span class="cb"></span>';
 const RED = '#c8102e';
-const cane = (cls) => `<svg class="cane ${cls}" viewBox="0 0 20 26" aria-hidden="true">
-  <path d="M7 24 V9 a5 5 0 0 1 10 0 v2" fill="none" stroke="#c9ced8" stroke-width="5.2" stroke-linecap="round"/>
-  <path d="M7 24 V9 a5 5 0 0 1 10 0 v2" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round"/>
-  <path d="M7 24 V9 a5 5 0 0 1 10 0 v2" fill="none" stroke="${RED}" stroke-width="4.2" stroke-dasharray="2.2 2.2"/>
-</svg>`;
+// Рамка-гірлянда з ялинкових голочок: голочки генеруються вздовж периметра бланка (розміри в мм).
+const FW = 170, FH = 108.5, INSET = 1.7;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const garland = (() => {
+  const greens = ['#1d5a48', '#24704f', '#2f7d5b', '#3d9a6e', '#174a3b'];
+  const pts = [];
+  const sides = [[INSET, INSET, FW - INSET, INSET, 0, 1], [FW - INSET, INSET, FW - INSET, FH - INSET, -1, 0], [FW - INSET, FH - INSET, INSET, FH - INSET, 0, -1], [INSET, FH - INSET, INSET, INSET, 1, 0]];
+  let needles = '', stems = '', berries = '';
+  sides.forEach(([x1, y1, x2, y2, nx, ny]) => {
+    const len = Math.hypot(x2 - x1, y2 - y1), dx = (x2 - x1) / len, dy = (y2 - y1) / len;
+    stems += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#3b2a1e" stroke-width=".35"/>`;
+    for (let t = 0; t <= len; t += 0.42) {
+      const x = x1 + dx * t, y = y1 + dy * t;
+      for (let k = 0; k < 3; k++) {
+        const side = k % 2 ? 1 : -1;
+        const a = Math.atan2(dy, dx) + side * (0.55 + rnd() * 0.9) + (rnd() - 0.5) * 0.3;
+        const l = 1.3 + rnd() * 1.1;
+        needles += `<line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="${(x + Math.cos(a) * l).toFixed(2)}" y2="${(y + Math.sin(a) * l).toFixed(2)}" stroke="${greens[Math.floor(rnd() * greens.length)]}"/>`;
+      }
+    }
+    for (let t = 9; t < len - 4; t += 19) {
+      const x = x1 + dx * t, y = y1 + dy * t;
+      berries += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r=".95" fill="#f2c14e" stroke="#b8860b" stroke-width=".2"/><circle cx="${(x - .3).toFixed(2)}" cy="${(y - .3).toFixed(2)}" r=".28" fill="#fff" opacity=".8"/>`;
+    }
+  });
+  const cone = (x, y) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#f2c14e" stroke="#b8860b" stroke-width=".25"/><circle cx="${x - .5}" cy="${y - .5}" r=".45" fill="#fff" opacity=".8"/>`;
+  return `<svg class="garland" viewBox="0 0 ${FW} ${FH}" preserveAspectRatio="none" aria-hidden="true">${stems}<g stroke-width=".3" stroke-linecap="round">${needles}</g>${berries}${cone(INSET, INSET)}${cone(FW - INSET, INSET)}${cone(INSET, FH - INSET)}${cone(FW - INSET, FH - INSET)}</svg>`;
+})();
 const tree = (h, star = true) => `<svg viewBox="0 0 30 40" style="height:${h}mm;width:auto" aria-hidden="true">
   <rect x="13" y="33" width="4" height="6" fill="#7a4a2a"/>
   <path d="M15 5 L25 18 H20 L28 28 H22 L29 35 H1 L8 28 H2 L10 18 H5 Z" fill="#1d5a48"/>
@@ -30,7 +53,7 @@ const tree = (h, star = true) => `<svg viewBox="0 0 30 40" style="height:${h}mm;
 const lines = (n) => Array.from({ length: n }, () => '<div class="line"></div>').join('');
 
 const blank = (k) => `
-<div class="half"><div class="wrap">${cane('tl')}${cane('tr')}${cane('bl')}${cane('br')}<div class="frame">
+<div class="half"><div class="wrap">${garland}<div class="frame">
   <div class="head">${catSVG('ginger', { uid: 'h' + k })}
     <div class="title">Лист Санті-<span>Котику</span></div>
     <div class="htrees">${tree(8)}${tree(6, false)}${tree(9)}</div>
@@ -67,12 +90,8 @@ const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
   body { width: 210mm; height: 297mm; font-family: 'Nunito', Arial, sans-serif; color: #1c2a44; position: relative; overflow: hidden; }
   .half { height: 148.5mm; padding: 20mm; }
   .wrap { position: relative; height: 100%; }
-  .frame { height: 100%; border: 2.6mm solid transparent; border-image: repeating-linear-gradient(45deg, ${RED} 0 2.4mm, #fff 2.4mm 4.8mm) 3; box-shadow: 0 0 0 .3mm ${RED}, inset 0 0 0 .3mm ${RED}; padding: 2.6mm 4mm 2.2mm; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
-  .cane { position: absolute; width: 8mm; height: 10.4mm; z-index: 2; }
-  .cane.tl { left: -3.4mm; top: -4.4mm; transform: rotate(-35deg); }
-  .cane.tr { right: -3.4mm; top: -4.4mm; transform: rotate(35deg) scaleX(-1); }
-  .cane.bl { left: -3.4mm; bottom: -4.4mm; transform: rotate(-145deg) scaleX(-1); }
-  .cane.br { right: -3.4mm; bottom: -4.4mm; transform: rotate(145deg); }
+  .garland { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+  .frame { position: relative; height: 100%; padding: 5mm 5.4mm 4.2mm; display: flex; flex-direction: column; overflow: hidden; }
   .htrees { display: flex; align-items: flex-end; gap: .6mm; margin-left: auto; }
   .htrees + .cap { margin-left: 3mm; }
   .forest { display: flex; align-items: flex-end; justify-content: flex-end; gap: 1.2mm; margin-top: 1mm; }
