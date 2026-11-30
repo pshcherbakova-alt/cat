@@ -7,7 +7,7 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 5;
+const SCRIPT_VERSION = 6;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
@@ -33,6 +33,7 @@ function onOpen() {
     .addItem('1. Підготувати таблицю', 'setup')
     .addItem('2. Встановити пароль організатора', 'setPassword')
     .addItem('3. Дозволити надсилання пошти', 'authorize')
+    .addItem('4. Перевірити PDF (надіслати зразок собі)', 'diagnose')
     .addToUi();
 }
 
@@ -75,6 +76,37 @@ function authorize() {
   const tmp = SlidesApp.create('Santa-test'); // перевірка доступу до Презентацій і Диска
   DriveApp.getFileById(tmp.getId()).setTrashed(true);
   SpreadsheetApp.getUi().alert('Дозвіл є, PDF створюється. Сьогодні можна надіслати ще листів: ' + left + '.\n' + cat + '\n\nНе забудь розгорнути нову версію: Розгорнути → Керувати розгортаннями → ✏️ → Нова версія.');
+}
+
+/** Пункт меню 4: надсилає зразок собі й показує, що саме вийшло з PDF і картинками. */
+function diagnose() {
+  const to = Session.getEffectiveUser().getEmail();
+  let text;
+  try {
+    const made = sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
+    text = 'Зразок надіслано на ' + to + '.\n\nСпосіб PDF: ' + (made.engine === 'slides' ? 'гарний (слайд)' : 'спрощений') +
+      (made.reason ? '\nЧому спрощений: ' + made.reason : '') + '\nКотик у PDF: ' + (made.avatar ? 'так' : 'ні');
+  } catch (x) {
+    text = 'Не вдалося: ' + (x && x.code ? x.code + ' ' + (x.message || '') : errText_(x));
+  }
+  const rep = assetReport_();
+  text += '\n\nКартинки:\n' + Object.keys(rep).map(k => k + ' → ' + rep[k]).join('\n');
+  SpreadsheetApp.getUi().alert(text);
+}
+
+/** Як скрипт бачить файли з репозиторію: код відповіді для кожної адреси. */
+function assetReport_() {
+  const out = {};
+  ['cats/ginger.png', 'card-bg.jpg'].forEach(path => {
+    out[path] = ASSET_ROOTS.map(root => {
+      const host = root.split('/')[2];
+      try {
+        const r = UrlFetchApp.fetch(root + path, { muteHttpExceptions: true });
+        return host + ': ' + r.getResponseCode() + ' (' + r.getContent().length + ' байт)';
+      } catch (x) { return host + ': помилка ' + errText_(x); }
+    }).join('; ');
+  });
+  return out;
 }
 
 /** Для перевірки з редактора: надсилає зразок картки на пошту власника таблиці. */
@@ -241,7 +273,7 @@ function admin_(req) {
       const to = String(req.to || '').trim();
       if (!validEmail_(to)) throw { code: 'invalid_email' };
       const made = sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
-      return { ok: true, avatar: made.avatar, engine: made.engine, reason: made.reason };
+      return { ok: true, avatar: made.avatar, engine: made.engine, reason: made.reason, assets: assetReport_() };
     }
 
     default: throw { code: 'unknown_action' };
