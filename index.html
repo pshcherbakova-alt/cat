@@ -1277,7 +1277,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   const adminCall = (op, extra = {}) => api("admin", { password: S.orgPass, op, ...extra });
   const isTest = () => (S.draw.mode || "test") !== "live";
 
-  const SCRIPT_VERSION = 6; // має збігатися з SCRIPT_VERSION у apps-script/Code.gs
+  const SCRIPT_VERSION = 7; // має збігатися з SCRIPT_VERSION у apps-script/Code.gs
   async function loadAdmin() {
     const r = await adminCall("info");
     S.admin = { settings: r.settings || {}, families: r.families || [], people: r.people || [], quota: r.quota, mailStatus: r.mailStatus || { ok: 0, bad: 0, none: 0 }, loaded: true, version: r.version, outdated: r.version !== SCRIPT_VERSION };
@@ -1479,7 +1479,9 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const to = $("#a-mailto").value.trim();
     run("Надсилаю зразок…", () => adminCall("testMail", { to }), r => "Зразок надіслано. Перевір пошту й папку «Спам». " +
       `Спосіб PDF: ${r.engine === "slides" ? "гарний (слайд)" : "спрощений"}. Котик: ${r.avatar ? "так" : "ні"}.` +
-      (r.assets ? " Картинки: " + Object.entries(r.assets).map(([k, v]) => k + " → " + v).join(" | ") + "." : "") + (r.engine === "html" ? " Але PDF створено спрощено, без фону й картинок" + (r.reason ? " (причина: " + r.reason + ")" : "") + ". Виконай у таблиці «🎅 Таємний Санта → 3. Дозволити надсилання пошти» і розгорни нову версію." : r.avatar === false ? " Але картинка котика в PDF не з'явилась: перевір, що GitHub Pages увімкнено і сторінка відкривається." : ""), "Не вдалося надіслати зразок.");
+      (r.assets && JSON.stringify(r.assets).includes("external_request")
+        ? " Котика й фону немає, бо скрипту бракує дозволу «Підключатися до зовнішніх сервісів». В Apps Script вибери функцію authorize, натисни «Виконати» і на екрані дозволів постав галочку «Вибрати все»."
+        : r.assets ? " Картинки: " + Object.entries(r.assets).map(([k, v]) => k + " → " + v).join(" | ") + "." : "") + (r.engine === "html" ? " Але PDF створено спрощено, без фону й картинок" + (r.reason ? " (причина: " + r.reason + ")" : "") + ". Виконай у таблиці «🎅 Таємний Санта → 3. Дозволити надсилання пошти» і розгорни нову версію." : r.avatar === false ? " Але картинка котика в PDF не з'явилась: перевір, що GitHub Pages увімкнено і сторінка відкривається." : ""), "Не вдалося надіслати зразок.");
   });
   $("#a-famadd").addEventListener("click", () => { const groups = [...S.admin.families, [...S.famPick]]; S.famPick = new Set(); saveFamilies(groups); });
 

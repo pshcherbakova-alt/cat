@@ -7,7 +7,7 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 6;
+const SCRIPT_VERSION = 7;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
@@ -70,6 +70,8 @@ function setPassword() {
 
 /** Запусти один раз: Google попросить дозвіл на надсилання пошти від твого імені. */
 function authorize() {
+  // Google дозволяє ставити галочки окремо; якщо якогось дозволу бракує, тут він буде запитаний знову.
+  if (typeof ScriptApp.requireAllScopes === 'function') ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const left = MailApp.getRemainingDailyQuota();
   Utilities.newBlob('<p>test</p>', 'text/html', 'test.html').getAs('application/pdf'); // перевірка створення PDF
   const cat = avatarBase64_('ginger') && backgroundBlob_() ? 'Фон і картинки котиків завантажуються.' : 'УВАГА: фон або картинки котиків не завантажились. Перевір, що GitHub Pages увімкнено і посилання на сторінку відкривається.';
@@ -80,6 +82,7 @@ function authorize() {
 
 /** Пункт меню 4: надсилає зразок собі й показує, що саме вийшло з PDF і картинками. */
 function diagnose() {
+  if (typeof ScriptApp.requireAllScopes === 'function') ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const to = Session.getEffectiveUser().getEmail();
   let text;
   try {
@@ -91,6 +94,9 @@ function diagnose() {
   }
   const rep = assetReport_();
   text += '\n\nКартинки:\n' + Object.keys(rep).map(k => k + ' → ' + rep[k]).join('\n');
+  if (JSON.stringify(rep).indexOf('external_request') >= 0) {
+    text += '\n\nЩО РОБИТИ: бракує дозволу «Підключатися до зовнішніх сервісів». В Apps Script вибери функцію authorize, натисни «Виконати» і на екрані дозволів постав галочку «Вибрати все».';
+  }
   SpreadsheetApp.getUi().alert(text);
 }
 
