@@ -12,7 +12,7 @@ const TAGS = [
   // хобі
   'Книжки', 'Кіно й серіали', 'Музика', 'Готування', 'Спорт', 'Футбол', 'Спортзал', 'Біг', 'Велоспорт', 'Подорожі',
   'Кемпінг і походи', 'Малювання', 'Рукоділля', 'Рослини', 'Фотографія', 'Танці', 'Ігри', 'Настільні ігри', 'Шахи',
-  'Майстрування', 'Риболовля', 'Зимова рибалка', 'Гриль і барбекю', 'Кава й чай', 'Догляд за бородою', 'Котики, звісно',
+  'Майстрування', 'Риболовля', 'Зимова рибалка', 'Гриль і барбекю', 'Кава й чай', 'Догляд бороди', 'Котики, звісно',
   // з одягу
   'Шкарпетки', 'Шапка', 'Футболка', 'Шарф', 'Рукавиці', 'Теплий плед',
   // солодощі
@@ -21,7 +21,8 @@ const TAGS = [
 const box = '<span class="cb"></span>';
 const RED = '#c8102e';
 // Рамка-гірлянда з ялинкових голочок: голочки генеруються вздовж периметра бланка (розміри в мм).
-const FW = 170, FH = 108.5, INSET = 1.7;
+const MARGIN = 10; // відступ рамки від країв половини аркуша, мм
+const FW = 210 - 2 * MARGIN, FH = 148.5 - 2 * MARGIN, INSET = 1.7;
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const CANDY = '#d81b2b';
 const candy = (x, y, deg, k) => `<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${deg.toFixed(1)}) scale(${k})">
@@ -96,7 +97,7 @@ const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body { width: 210mm; height: 297mm; font-family: 'Nunito', Arial, sans-serif; color: #1c2a44; position: relative; overflow: hidden; }
-  .half { height: 148.5mm; padding: 20mm; }
+  .half { height: 148.5mm; padding: ${MARGIN}mm; }
   .wrap { position: relative; height: 100%; }
   .garland { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
   .frame { position: relative; height: 100%; padding: 4.6mm 5.4mm 3.8mm; display: flex; flex-direction: column; overflow: hidden; }
@@ -104,26 +105,26 @@ const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
   .htrees + .cap { margin-left: 3mm; }
   .forest { display: flex; align-items: flex-end; justify-content: flex-end; gap: 1.2mm; margin-top: 1mm; }
   .head { display: flex; align-items: center; gap: 2.5mm; background: #162543; color: #fff; border-radius: 2.2mm; padding: .8mm 3mm; }
-  .head svg { width: 9.5mm; height: 9.5mm; flex: none; }
-  .head .title { font-family: 'Lobster', cursive; font-size: 15pt; line-height: 1; }
+  .head svg { width: 11mm; height: 11mm; flex: none; }
+  .head .title { font-family: 'Lobster', cursive; font-size: 18pt; line-height: 1; }
   .head .title span { color: #ff3044; }
-  .head .cap { color: #f2c14e; font-weight: 800; letter-spacing: .16em; font-size: 6.5pt; }
-  .q { font-family: 'Caveat', cursive; font-weight: 700; color: #1d5a48; font-size: 11.5pt; line-height: 1; margin: 1.15mm 0 .1mm; }
-  .q i { font-family: 'Nunito', sans-serif; font-style: normal; font-size: 6.3pt; color: #52627f; font-weight: 600; }
+  .head .cap { color: #f2c14e; font-weight: 800; letter-spacing: .16em; font-size: 7.5pt; }
+  .q { font-family: 'Caveat', cursive; font-weight: 700; color: #1d5a48; font-size: 13.5pt; line-height: 1; margin: 1.4mm 0 .1mm; }
+  .q i { font-family: 'Nunito', sans-serif; font-style: normal; font-size: 7.4pt; color: #52627f; font-weight: 600; }
   .q.small { margin-top: 1mm; }
-  .line { border-bottom: .3mm dotted #8d99b0; height: 6mm; }
+  .line { border-bottom: .3mm dotted #8d99b0; height: 7.8mm; }
   .row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 5mm; }
-  .cb { display: inline-block; width: 2.6mm; height: 2.6mm; border: .3mm solid #1d5a48; border-radius: .5mm; margin-right: 1mm; flex: none; }
+  .cb { display: inline-block; width: 3mm; height: 3mm; border: .3mm solid #1d5a48; border-radius: .5mm; margin-right: 1mm; flex: none; }
   .cats { display: grid; grid-template-columns: repeat(15, 1fr); gap: 0; margin-top: .6mm; }
   .cat { display: flex; align-items: center; justify-content: center; min-width: 0; }
-  .cat svg { width: 7.2mm; height: 7.2mm; flex: none; margin-right: .3mm; }
+  .cat svg { width: 8.4mm; height: 8.4mm; flex: none; margin-right: .3mm; }
   .cols { display: grid; grid-template-columns: 1.05fr 1fr; gap: 5mm; }
-  .tags { display: grid; grid-template-columns: repeat(6, 1fr); gap: .35mm 1.2mm; margin-top: .4mm; }
-  .tags div { display: flex; align-items: center; font-size: 6.5pt; white-space: nowrap; overflow: hidden; }
+  .tags { display: grid; grid-template-columns: repeat(6, 1fr); gap: .6mm 1.2mm; margin-top: .4mm; }
+  .tags div { display: flex; align-items: center; font-size: 7.7pt; white-space: nowrap; overflow: hidden; }
   .inline { display: flex; align-items: flex-end; gap: 2mm; }
   .inline .q { margin: 0 0 .6mm; white-space: nowrap; }
-  .inline .line { flex: 1; height: 5.6mm; }
-  .foot { margin-top: auto; display: flex; justify-content: space-between; gap: 3mm; font-size: 6.4pt; color: #283652; border-top: .3mm solid #e3e8f2; padding-top: 1mm; }
+  .inline .line { flex: 1; height: 6.4mm; }
+  .foot { margin-top: auto; display: flex; justify-content: space-between; gap: 3mm; font-size: 7.6pt; color: #283652; border-top: .3mm solid #e3e8f2; padding-top: 1mm; }
   .foot .org { color: #8d99b0; }
   .cut { position: absolute; left: 0; right: 0; top: 148.5mm; border-top: .3mm dashed #8d99b0; }
   .cut span { position: absolute; left: 8mm; top: -2.4mm; background: #fff; padding: 0 1.5mm; font-size: 6.5pt; color: #8d99b0; }
