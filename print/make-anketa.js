@@ -9,9 +9,14 @@ const { CATS, catSVG } = new Function(snippet + '; return { CATS, catSVG };')();
 
 // Скорочений список, щоб усе вмістилося на половині аркуша
 const TAGS = [
-  'Книжки', 'Кіно й серіали', 'Музика', 'Готування', 'Спорт', 'Подорожі', 'Настільні ігри',
-  'Рукоділля', 'Рослини', 'Фотографія', 'Риболовля', 'Кава й чай', 'Котики, звісно', 'Шкарпетки',
-  'Шапка', 'Футболка', 'Шарф', 'Шоколад', 'Цукерки', 'Печиво', 'Мармелад',
+  // хобі
+  'Книжки', 'Кіно й серіали', 'Музика', 'Готування', 'Спорт', 'Футбол', 'Спортзал', 'Біг', 'Велоспорт', 'Подорожі',
+  'Кемпінг і походи', 'Малювання', 'Рукоділля', 'Рослини', 'Фотографія', 'Танці', 'Ігри', 'Настільні ігри', 'Шахи',
+  'Майстрування', 'Риболовля', 'Зимова рибалка', 'Гриль і барбекю', 'Кава й чай', 'Догляд за бородою', 'Котики, звісно',
+  // з одягу
+  'Шкарпетки', 'Шапка', 'Футболка', 'Шарф', 'Рукавиці', 'Теплий плед',
+  // солодощі
+  'Шоколад', 'Цукерки', 'Печиво', 'Вафлі', 'Мармелад', 'Тістечка', 'Мед', 'Горішки', 'Пряники', 'Ялинкові прикраси',
 ];
 const box = '<span class="cb"></span>';
 const RED = '#c8102e';
@@ -69,17 +74,16 @@ const blank = (k) => `
   </div>
   <div class="q">Обери свого котика <i>(познач одного)</i></div>
   <div class="cats">${CATS.map((c, i) => `<div class="cat" title="${c.name}">${catSVG(c.id, { uid: 'c' + k + i, hat: false })}${box}</div>`).join('')}</div>
+  <div class="q">Хобі та уподобання <i>(познач усе, що тобі близьке)</i></div>
+  <div class="tags">${TAGS.map(t => `<div>${box}${t}</div>`).join('')}</div>
+  <div class="inline"><span class="q">Ще щось:</span><div class="line"></div></div>
   <div class="cols">
     <div>
-      <div class="q">Хобі та уподобання <i>(познач)</i></div>
-      <div class="tags">${TAGS.map(t => `<div>${box}${t}</div>`).join('')}</div>
-      <div class="q small">Ще щось, що тобі подобається</div>${lines(2)}
+      <div class="q">Що б ти хотів(-ла) отримати?</div>${lines(2)}
     </div>
     <div>
-      <div class="q">Що б ти хотів(-ла) отримати?</div>${lines(2)}
       <div class="q">Чого точно не дарувати?</div>${lines(1)}
       <div class="q">Записка для Санти (колір, розмір…)</div>${lines(1)}
-      <div class="forest">${tree(6)}${tree(8.5)}${tree(7, false)}${tree(10)}${tree(6, false)}${tree(8)}</div>
     </div>
   </div>
   <div class="foot"><span><b>Бюджет:</b> до 1000 грн · <b>Жеребкування:</b> 2 грудня · <b>Обмін:</b> 18 грудня, на корпоративі</span><span class="org">внесено на сайт ☐</span></div>
@@ -95,7 +99,7 @@ const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
   .half { height: 148.5mm; padding: 20mm; }
   .wrap { position: relative; height: 100%; }
   .garland { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
-  .frame { position: relative; height: 100%; padding: 5mm 5.4mm 4.2mm; display: flex; flex-direction: column; overflow: hidden; }
+  .frame { position: relative; height: 100%; padding: 4.6mm 5.4mm 3.8mm; display: flex; flex-direction: column; overflow: hidden; }
   .htrees { display: flex; align-items: flex-end; gap: .6mm; margin-left: auto; }
   .htrees + .cap { margin-left: 3mm; }
   .forest { display: flex; align-items: flex-end; justify-content: flex-end; gap: 1.2mm; margin-top: 1mm; }
@@ -104,18 +108,21 @@ const page = `<!doctype html><html lang="uk"><head><meta charset="utf-8">
   .head .title { font-family: 'Lobster', cursive; font-size: 15pt; line-height: 1; }
   .head .title span { color: #ff3044; }
   .head .cap { color: #f2c14e; font-weight: 800; letter-spacing: .16em; font-size: 6.5pt; }
-  .q { font-family: 'Caveat', cursive; font-weight: 700; color: #1d5a48; font-size: 11.5pt; line-height: 1; margin: 1.6mm 0 .2mm; }
+  .q { font-family: 'Caveat', cursive; font-weight: 700; color: #1d5a48; font-size: 11.5pt; line-height: 1; margin: 1.15mm 0 .1mm; }
   .q i { font-family: 'Nunito', sans-serif; font-style: normal; font-size: 6.3pt; color: #52627f; font-weight: 600; }
   .q.small { margin-top: 1mm; }
-  .line { border-bottom: .3mm dotted #8d99b0; height: 6.6mm; }
+  .line { border-bottom: .3mm dotted #8d99b0; height: 6mm; }
   .row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 5mm; }
   .cb { display: inline-block; width: 2.6mm; height: 2.6mm; border: .3mm solid #1d5a48; border-radius: .5mm; margin-right: 1mm; flex: none; }
   .cats { display: grid; grid-template-columns: repeat(15, 1fr); gap: 0; margin-top: .6mm; }
   .cat { display: flex; align-items: center; justify-content: center; min-width: 0; }
   .cat svg { width: 7.2mm; height: 7.2mm; flex: none; margin-right: .3mm; }
   .cols { display: grid; grid-template-columns: 1.05fr 1fr; gap: 5mm; }
-  .tags { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75mm 1.5mm; margin-top: .6mm; }
-  .tags div { display: flex; align-items: center; font-size: 6.9pt; white-space: nowrap; }
+  .tags { display: grid; grid-template-columns: repeat(6, 1fr); gap: .35mm 1.2mm; margin-top: .4mm; }
+  .tags div { display: flex; align-items: center; font-size: 6.5pt; white-space: nowrap; overflow: hidden; }
+  .inline { display: flex; align-items: flex-end; gap: 2mm; }
+  .inline .q { margin: 0 0 .6mm; white-space: nowrap; }
+  .inline .line { flex: 1; height: 5.6mm; }
   .foot { margin-top: auto; display: flex; justify-content: space-between; gap: 3mm; font-size: 6.4pt; color: #283652; border-top: .3mm solid #e3e8f2; padding-top: 1mm; }
   .foot .org { color: #8d99b0; }
   .cut { position: absolute; left: 0; right: 0; top: 148.5mm; border-top: .3mm dashed #8d99b0; }
