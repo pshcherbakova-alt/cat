@@ -2,16 +2,25 @@
  * Котячий Таємний Санта — серверна частина в Google Таблиці.
  *
  * Сторінка (index.html) надсилає сюди анкети, а скрипт зберігає їх у таблиці,
- * проводить жеребкування і кожному показує тільки його підопічного.
- * Як встановити — дивись apps-script/README.md.
+ * проводить жеребкування, розсилає PDF-картки на пошту і кожному показує
+ * тільки його підопічного. Як встановити — дивись apps-script/README.md.
  */
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
 const SHEET_SETTINGS = 'Налаштування (сторінка)';
-const PEOPLE_COLS = ['id', 'token', 'name', 'avatar', 'hobbies', 'hobbyExtra', 'wishes', 'avoid', 'note', 'joinedAt', 'updatedAt'];
-const PEOPLE_TITLES = ['ID', 'Особистий код', "Ім'я та відділ", 'Котик', 'Хобі', 'Інші хобі', 'Хоче отримати', 'Не дарувати', 'Записка для Санти', 'Заповнено', 'Оновлено'];
-const DEFAULT_SETTINGS = { status: 'open', budget: 'до 1000 грн', date: '18 грудня, на корпоративі', drawnAt: '', count: '' };
+
+// Нові стовпчики додаються тільки в кінець, щоб не зламати вже наявні дані.
+const PEOPLE_COLS = ['id', 'token', 'name', 'avatar', 'hobbies', 'hobbyExtra', 'wishes', 'avoid', 'note', 'joinedAt', 'updatedAt', 'department', 'email', 'family', 'test'];
+const PEOPLE_TITLES = ['ID', 'Особистий код', "Ім'я", 'Котик', 'Хобі', 'Інші хобі', 'Хоче отримати', 'Не дарувати', 'Записка для Санти', 'Заповнено', 'Оновлено', 'Відділ', 'Email', "Сім'я (з анкети)", 'Тестова'];
+const PAIRS_TITLES = ['Хто дарує (ID)', 'Кому (ID)', 'Лист'];
+
+const DEFAULT_SETTINGS = {
+  status: 'open', mode: 'test', budget: 'до 1000 грн', date: '18 грудня, на корпоративі',
+  drawDate: '2 грудня', drawnAt: '', count: '', testEmail: '', families: '[]',
+};
+// Те, що бачать усі відвідувачі сторінки. Пошта для тестів і сім'ї сюди не потрапляють.
+const PUBLIC_SETTINGS = ['status', 'mode', 'budget', 'date', 'drawDate', 'drawnAt', 'count'];
 
 /* ---------- Меню в таблиці ---------- */
 
@@ -20,32 +29,29 @@ function onOpen() {
     .createMenu('🎅 Таємний Санта')
     .addItem('1. Підготувати таблицю', 'setup')
     .addItem('2. Встановити пароль організатора', 'setPassword')
+    .addItem('3. Дозволити надсилання пошти', 'authorize')
     .addToUi();
 }
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
   const people = sheet_(SHEET_PEOPLE);
-  if (people.getLastRow() === 0) people.appendRow(PEOPLE_TITLES);
+  people.getRange(1, 1, 1, PEOPLE_TITLES.length).setValues([PEOPLE_TITLES]);
   people.getRange(1, 1, people.getMaxRows(), PEOPLE_COLS.length).setNumberFormat('@');
   people.setFrozenRows(1);
   people.hideColumns(2); // особисті коди учасників
 
   const pairs = sheet_(SHEET_PAIRS);
-  if (pairs.getLastRow() === 0) pairs.appendRow(['Хто дарує (ID)', 'Кому (ID)']);
+  pairs.getRange(1, 1, 1, PAIRS_TITLES.length).setValues([PAIRS_TITLES]);
   pairs.hideSheet();
 
   const st = sheet_(SHEET_SETTINGS);
-  if (st.getLastRow() === 0) {
-    st.appendRow(['Параметр', 'Значення']);
-    Object.keys(DEFAULT_SETTINGS).forEach(k => st.appendRow([k, DEFAULT_SETTINGS[k]]));
-  }
+  if (st.getLastRow() === 0) st.appendRow(['Параметр', 'Значення']);
+  const have = st.getLastRow() >= 2 ? st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().map(r => String(r[0])) : [];
+  Object.keys(DEFAULT_SETTINGS).forEach(k => { if (have.indexOf(k) < 0) st.appendRow([k, DEFAULT_SETTINGS[k]]); });
   st.getRange(1, 1, st.getMaxRows(), 2).setNumberFormat('@');
 
-  const def = ss.getSheetByName('Sheet1') || ss.getSheetByName('Аркуш1');
-  if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
-
-  SpreadsheetApp.getUi().alert('Таблицю підготовлено. Тепер встанови пароль організатора (пункт 2 у меню).');
+  SpreadsheetApp.getUi().alert('Таблицю підготовлено. Далі: пункт 2 (пароль) і пункт 3 (дозвіл на пошту).');
 }
 
 function setPassword() {
@@ -56,6 +62,12 @@ function setPassword() {
   if (pw.length < 6) { ui.alert('Пароль закороткий, потрібно щонайменше 6 символів.'); return; }
   PropertiesService.getScriptProperties().setProperty('ORG_PASSWORD', pw);
   ui.alert('Пароль збережено.');
+}
+
+/** Запусти один раз: Google попросить дозвіл на надсилання пошти від твого імені. */
+function authorize() {
+  const left = MailApp.getRemainingDailyQuota();
+  SpreadsheetApp.getUi().alert('Дозвіл є. Сьогодні можна надіслати ще листів: ' + left + '.');
 }
 
 /* ---------- Вебзапити від сторінки ---------- */
@@ -85,7 +97,10 @@ function doPost(e) {
 
 function state_() {
   const people = readPeople_().map(p => ({ id: p.id, name: p.name, avatar: p.avatar, joinedAt: p.joinedAt }));
-  return { ok: true, participants: people, settings: readSettings_() };
+  const all = readSettings_();
+  const pub = {};
+  PUBLIC_SETTINGS.forEach(k => { pub[k] = all[k]; });
+  return { ok: true, participants: people, settings: pub };
 }
 
 function me_(token) {
@@ -95,27 +110,34 @@ function me_(token) {
   const pair = readPairs_().find(p => p.giver === me.id);
   if (pair) {
     const r = readPeople_().find(p => p.id === pair.receiver);
-    if (r) ward = Object.assign({ id: r.id }, publicProfile_(r));
+    if (r) ward = Object.assign({ id: r.id }, wardProfile_(r));
   }
-  return { ok: true, id: me.id, profile: publicProfile_(me), ward: ward };
+  return { ok: true, id: me.id, profile: ownProfile_(me), ward: ward };
 }
 
 function join_(token, profile) {
   const clean = cleanProfile_(profile || {});
   if (!clean.name || !clean.wishes) throw { code: 'invalid' };
+  if (!validEmail_(clean.email)) throw { code: 'invalid_email' };
   const sh = sheet_(SHEET_PEOPLE);
   const now = new Date().toISOString();
   const existing = token ? findByToken_(token) : null;
   if (existing) {
     const row = Object.assign({}, existing, clean, { updatedAt: now });
     sh.getRange(existing._row, 1, 1, PEOPLE_COLS.length).setValues([toRow_(row)]);
-    return { ok: true, token: existing.token, id: existing.id, profile: publicProfile_(row) };
+    return { ok: true, token: existing.token, id: existing.id, profile: ownProfile_(row) };
   }
-  if (readSettings_().status === 'drawn') throw { code: 'drawn' };
-  const row = Object.assign({ id: Utilities.getUuid().slice(0, 8), token: Utilities.getUuid(), joinedAt: now, updatedAt: now }, clean);
+  const st = readSettings_();
+  if (st.status === 'drawn') throw { code: 'drawn' };
+  const row = Object.assign({
+    id: Utilities.getUuid().slice(0, 8), token: Utilities.getUuid(), joinedAt: now, updatedAt: now,
+    test: st.mode === 'live' ? '' : '1',
+  }, clean);
   sh.appendRow(toRow_(row));
-  return { ok: true, token: row.token, id: row.id, profile: publicProfile_(row) };
+  return { ok: true, token: row.token, id: row.id, profile: ownProfile_(row) };
 }
+
+/* ---------- Дії організатора ---------- */
 
 function admin_(req) {
   const pw = PropertiesService.getScriptProperties().getProperty('ORG_PASSWORD');
@@ -123,36 +145,234 @@ function admin_(req) {
   if (String(req.password || '') !== pw) throw { code: 'bad_password' };
   switch (req.op) {
     case 'check': return { ok: true };
+
+    case 'info': {
+      let quota = null;
+      try { quota = MailApp.getRemainingDailyQuota(); } catch (x) { quota = null; }
+      const st = readSettings_();
+      let families = [];
+      try { families = JSON.parse(st.families || '[]'); } catch (x) { families = []; }
+      return {
+        ok: true, quota: quota, settings: st, families: families,
+        people: readPeople_().map(p => ({ id: p.id, name: p.name, avatar: p.avatar, department: p.department, email: p.email, family: p.family, test: p.test === '1' })),
+        mailStatus: readPairs_().reduce((acc, p) => { acc[p.mail ? (/ok$/.test(p.mail) ? 'ok' : 'bad') : 'none']++; return acc; }, { ok: 0, bad: 0, none: 0 }),
+      };
+    }
+
     case 'settings': return withLock_(() => {
-      writeSettings_({ budget: str_(req.budget, 40), date: str_(req.date, 60) });
+      const te = String(req.testEmail || '').trim();
+      if (te && !validEmail_(te)) throw { code: 'invalid_email' };
+      writeSettings_({ budget: str_(req.budget, 40), date: str_(req.date, 60), drawDate: str_(req.drawDate, 60), testEmail: te });
       return { ok: true };
     });
-    case 'delete': return withLock_(() => {
-      const p = readPeople_().find(x => x.id === String(req.id || ''));
-      if (p) sheet_(SHEET_PEOPLE).deleteRow(p._row);
-      const pairs = readPairs_().filter(x => x.giver === String(req.id || ''));
-      pairs.sort((a, b) => b._row - a._row).forEach(x => sheet_(SHEET_PAIRS).deleteRow(x._row));
+
+    case 'setMode': return withLock_(() => {
+      const mode = req.mode === 'live' ? 'live' : 'test';
+      clearPairs_();
+      writeSettings_({ mode: mode, status: 'open', drawnAt: '', count: '' });
       return { ok: true };
     });
-    case 'draw': return withLock_(() => {
+
+    case 'families': return withLock_(() => {
       const ids = readPeople_().map(p => p.id);
-      if (ids.length < 3) throw { code: 'too_few' };
-      shuffle_(ids);
-      const ps = sheet_(SHEET_PAIRS);
-      if (ps.getLastRow() > 1) ps.getRange(2, 1, ps.getLastRow() - 1, 2).clearContent();
-      // одне коло: кожен дарує наступному, тож ніхто не випадає сам собі
-      ps.getRange(2, 1, ids.length, 2).setValues(ids.map((id, i) => [id, ids[(i + 1) % ids.length]]));
-      writeSettings_({ status: 'drawn', drawnAt: new Date().toISOString(), count: String(ids.length) });
+      const groups = (Array.isArray(req.groups) ? req.groups : [])
+        .map(g => (Array.isArray(g) ? g : []).map(String).filter(id => ids.indexOf(id) >= 0))
+        .filter(g => g.length >= 2).slice(0, 100);
+      writeSettings_({ families: JSON.stringify(groups) });
       return { ok: true };
     });
+
+    case 'delete': return withLock_(() => {
+      removePeople_([String(req.id || '')]);
+      return { ok: true };
+    });
+
+    case 'deleteTest': return withLock_(() => {
+      const ids = readPeople_().filter(p => p.test === '1').map(p => p.id);
+      removePeople_(ids);
+      clearPairs_();
+      writeSettings_({ status: 'open', drawnAt: '', count: '' });
+      return { ok: true, removed: ids.length };
+    });
+
+    case 'draw': {
+      withLock_(() => {
+        const st = readSettings_();
+        if (st.status === 'drawn') throw { code: 'already_drawn' };
+        const people = readPeople_();
+        if (people.length < 3) throw { code: 'too_few' };
+        let groups = [];
+        try { groups = JSON.parse(st.families || '[]'); } catch (x) { groups = []; }
+        const pairs = buildPairs_(people, groups);
+        if (!pairs) throw { code: 'impossible' };
+        clearPairs_();
+        sheet_(SHEET_PAIRS).getRange(2, 1, pairs.length, 3).setValues(pairs.map(p => [p[0], p[1], '']));
+        writeSettings_({ status: 'drawn', drawnAt: new Date().toISOString(), count: String(people.length) });
+      });
+      return Object.assign({ ok: true }, sendMails_());
+    }
+
     case 'reset': return withLock_(() => {
-      const ps = sheet_(SHEET_PAIRS);
-      if (ps.getLastRow() > 1) ps.getRange(2, 1, ps.getLastRow() - 1, 2).clearContent();
+      clearPairs_();
       writeSettings_({ status: 'open', drawnAt: '', count: '' });
       return { ok: true };
     });
+
+    case 'resend': {
+      if (readSettings_().status !== 'drawn') throw { code: 'not_drawn' };
+      return Object.assign({ ok: true }, sendMails_());
+    }
+
+    case 'testMail': {
+      const to = String(req.to || '').trim();
+      if (!validEmail_(to)) throw { code: 'invalid_email' };
+      const sample = {
+        name: 'Мурченко Барсик', department: 'Відділ ловлі червоної крапки', hobbies: ['Книжки', 'Кава й чай'], hobbyExtra: 'Рибалка на щуку',
+        wishes: 'Теплі шкарпетки з котиками, гарний чай', avoid: 'Цитрусові, ще одну чашку', note: 'Люблю зелений колір, розмір M',
+      };
+      try { sendCard_(to, 'Тестовий отримувач', sample, readSettings_(), true); }
+      catch (x) { throw { code: 'mail_permission' }; }
+      return { ok: true };
+    }
+
     default: throw { code: 'unknown_action' };
   }
+}
+
+/* ---------- Жеребкування ---------- */
+
+/**
+ * Повертає масив пар [хто дарує, кому] або null, якщо за правилами пар не скласти.
+ * Правила: не собі, не з одного відділу (якщо відділ вказано), не в межах однієї сім'ї.
+ * Спочатку шукаємо одне велике коло (тоді немає й взаємних пар), інакше будь-яке допустиме розбиття.
+ */
+function buildPairs_(people, groups) {
+  const n = people.length;
+  const famOf = {};
+  (groups || []).forEach((g, gi) => g.forEach(id => { (famOf[id] = famOf[id] || []).push(gi); }));
+  const dept = people.map(p => normDept_(p.department));
+  const ok = (i, j) => {
+    if (i === j) return false;
+    if (dept[i] && dept[i] === dept[j]) return false;
+    const a = famOf[people[i].id], b = famOf[people[j].id];
+    if (a && b && a.some(x => b.indexOf(x) >= 0)) return false;
+    return true;
+  };
+  const adj = [];
+  for (let i = 0; i < n; i++) { adj.push([]); for (let j = 0; j < n; j++) if (ok(i, j)) adj[i].push(j); }
+  if (adj.some(a => a.length === 0)) return null;
+
+  // 1) одне коло: A→B→C→…→A
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let steps = 0;
+    const visited = new Array(n).fill(false);
+    const start = Math.floor(Math.random() * n);
+    const path = [start]; visited[start] = true;
+    const dfs = () => {
+      if (path.length === n) return ok(path[n - 1], path[0]);
+      if (++steps > 20000) return false;
+      const last = path[path.length - 1];
+      const cand = adj[last].filter(j => !visited[j]).map(j => ({ j: j, d: adj[j].filter(k => !visited[k]).length + Math.random() * 0.9 }));
+      cand.sort((a, b) => a.d - b.d);
+      for (let c = 0; c < cand.length; c++) {
+        const j = cand[c].j;
+        visited[j] = true; path.push(j);
+        if (dfs()) return true;
+        path.pop(); visited[j] = false;
+      }
+      return false;
+    };
+    if (dfs()) return path.map((v, i) => [people[v].id, people[path[(i + 1) % n]].id]);
+  }
+
+  // 2) будь-яке допустиме розбиття (метод Куна)
+  const order = shuffle_(adj.map((_, i) => i));
+  const matchOf = new Array(n).fill(-1); // matchOf[отримувач] = той, хто дарує
+  const tryGiver = (g, seen) => {
+    const nb = shuffle_(adj[g].slice());
+    for (let k = 0; k < nb.length; k++) {
+      const r = nb[k];
+      if (seen[r]) continue;
+      seen[r] = true;
+      if (matchOf[r] < 0 || tryGiver(matchOf[r], seen)) { matchOf[r] = g; return true; }
+    }
+    return false;
+  };
+  for (let k = 0; k < order.length; k++) if (!tryGiver(order[k], new Array(n).fill(false))) return null;
+  return matchOf.map((g, r) => [people[g].id, people[r].id]);
+}
+
+function normDept_(s) {
+  return String(s || '').toLowerCase().replace(/[.,"'«»]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/* ---------- Листи з PDF ---------- */
+
+/**
+ * Надсилає картки підопічних. У тестовому режимі всі листи йдуть тільки на тестову пошту організатора.
+ * Тим, кому лист уже дійшов, повторно не надсилає.
+ */
+function sendMails_() {
+  const st = readSettings_();
+  const live = st.mode === 'live';
+  const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '' };
+  if (!live && !validEmail_(st.testEmail)) { out.stopped = 'no_test_email'; return out; }
+  let quota;
+  try { quota = MailApp.getRemainingDailyQuota(); } catch (x) { out.stopped = 'mail_permission'; return out; }
+
+  const byId = {};
+  readPeople_().forEach(p => { byId[p.id] = p; });
+  const ps = sheet_(SHEET_PAIRS);
+  const todo = readPairs_().filter(p => !/ok$/.test(p.mail));
+  for (let i = 0; i < todo.length; i++) {
+    const p = todo[i];
+    const giver = byId[p.giver], ward = byId[p.receiver];
+    if (!giver || !ward) { ps.getRange(p._row, 3).setValue('error'); out.failed.push(giver ? giver.name : '—'); continue; }
+    const to = live ? giver.email : st.testEmail;
+    if (!validEmail_(to)) { ps.getRange(p._row, 3).setValue('no_email'); out.noEmail.push(giver.name); continue; }
+    if (quota <= 0) { ps.getRange(p._row, 3).setValue('quota'); out.failed.push(giver.name); out.stopped = 'quota'; continue; }
+    try {
+      sendCard_(to, giver.name, wardProfile_(ward), st, !live);
+      ps.getRange(p._row, 3).setValue(live ? 'ok' : 'test-ok');
+      out.sent++; quota--;
+    } catch (x) {
+      console.error(x);
+      ps.getRange(p._row, 3).setValue('error');
+      out.failed.push(giver.name);
+    }
+  }
+  return out;
+}
+
+function sendCard_(to, giverName, ward, st, isTest) {
+  const pdf = Utilities.newBlob(cardHtml_(ward, st), 'text/html', 'card.html').getAs('application/pdf').setName('Santa-card.pdf');
+  const e = escapeHtml_;
+  const subject = (isTest ? '[ТЕСТ] ' : '') + 'Таємний Санта 2026: твій підопічний';
+  const testNote = isTest ? '<p style="background:#fff3cd;padding:8px 12px;border-radius:8px"><b>Тестовий лист.</b> Справжні учасники його не отримують. Призначався для: ' + e(giverName) + '.</p>' : '';
+  const html = '<div style="font-family:Arial,sans-serif;color:#1c2a44;max-width:560px">' + testNote +
+    '<h2 style="color:#b3304a">Привіт, ' + e(giverName) + '!</h2>' +
+    '<p>Жеребкування Таємного Санти відбулося. У вкладенні PDF з анкетою людини, якій ти готуєш подарунок.</p>' +
+    '<ul><li>Бюджет: <b>' + e(st.budget) + '</b></li><li>Обмін подарунками: <b>' + e(st.date) + '</b></li></ul>' +
+    '<p>Упакуй подарунок святково й підпиши, кому він (ім’я та відділ), а від кого не пиши. Тримай у таємниці, кому ти дариш.</p>' +
+    '<p>Гарного настрою! 🎅🐈</p></div>';
+  MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, body: 'Привіт, ' + giverName + '! Анкета твого підопічного у вкладенні (PDF).', attachments: [pdf], name: 'Таємний Санта' });
+}
+
+function cardHtml_(ward, st) {
+  const e = escapeHtml_;
+  const hobbies = (ward.hobbies || []).concat(ward.hobbyExtra ? [ward.hobbyExtra] : []).join(', ');
+  const row = (title, text) => text ? '<h3 style="margin:18px 0 4px;color:#1d5a48;font-size:15px">' + e(title) + '</h3><p style="margin:0;font-size:15px;line-height:1.5">' + e(text) + '</p>' : '';
+  return '<html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;color:#1c2a44;padding:20px">' +
+    '<div style="border:4px solid #b3304a;border-radius:18px;padding:28px">' +
+    '<p style="margin:0;color:#b3304a;font-size:12px;letter-spacing:2px">ТАЄМНИЙ САНТА 2026</p>' +
+    '<p style="margin:2px 0 0;font-size:14px;color:#52627f">Твій підопічний</p>' +
+    '<h1 style="margin:6px 0 2px;font-size:32px">' + e(ward.name) + '</h1>' +
+    (ward.department ? '<p style="margin:0;font-size:16px;color:#52627f">' + e(ward.department) + '</p>' : '') +
+    row('Хобі', hobbies) + row('Хоче отримати', ward.wishes) + row('Чого не дарувати', ward.avoid) + row('Записка для Санти', ward.note) +
+    '<hr style="margin:24px 0 14px;border:0;border-top:2px dashed #c9d4e6">' +
+    '<p style="margin:0;font-size:14px;line-height:1.5">Бюджет: <b>' + e(st.budget) + '</b><br>Обмін подарунками: <b>' + e(st.date) + '</b></p>' +
+    '<p style="margin:10px 0 0;font-size:13px;color:#52627f">Упакуй подарунок святково, підпиши, кому він (ім’я та відділ), а від кого не пиши. Це таємниця.</p>' +
+    '</div></body></html>';
 }
 
 /* ---------- Допоміжне ---------- */
@@ -184,17 +404,40 @@ function findByToken_(token) {
   return readPeople_().find(p => p.token === token) || null;
 }
 
-function publicProfile_(p) {
-  return { name: p.name, avatar: p.avatar, hobbies: p.hobbies || [], hobbyExtra: p.hobbyExtra, wishes: p.wishes, avoid: p.avoid, note: p.note, joinedAt: p.joinedAt };
+/** Те, що людина бачить про себе. */
+function ownProfile_(p) {
+  return { name: p.name, avatar: p.avatar, hobbies: p.hobbies || [], hobbyExtra: p.hobbyExtra, wishes: p.wishes, avoid: p.avoid, note: p.note, department: p.department, email: p.email, family: p.family, joinedAt: p.joinedAt };
+}
+
+/** Те, що Санта бачить про підопічного: без пошти й без приміток про сім'ю. */
+function wardProfile_(p) {
+  return { name: p.name, avatar: p.avatar, hobbies: p.hobbies || [], hobbyExtra: p.hobbyExtra, wishes: p.wishes, avoid: p.avoid, note: p.note, department: p.department };
 }
 
 function readPairs_() {
   const sh = sheet_(SHEET_PAIRS);
   const n = sh.getLastRow();
   if (n < 2) return [];
-  return sh.getRange(2, 1, n - 1, 2).getValues()
-    .map((r, i) => ({ giver: String(r[0]), receiver: String(r[1]), _row: i + 2 }))
+  return sh.getRange(2, 1, n - 1, 3).getValues()
+    .map((r, i) => ({ giver: String(r[0]), receiver: String(r[1]), mail: String(r[2] || ''), _row: i + 2 }))
     .filter(p => p.giver);
+}
+
+function clearPairs_() {
+  const ps = sheet_(SHEET_PAIRS);
+  if (ps.getLastRow() > 1) ps.getRange(2, 1, ps.getLastRow() - 1, 3).clearContent();
+}
+
+function removePeople_(ids) {
+  if (!ids.length) return;
+  const set = {};
+  ids.forEach(id => { set[id] = true; });
+  readPeople_().filter(p => set[p.id]).sort((a, b) => b._row - a._row).forEach(p => sheet_(SHEET_PEOPLE).deleteRow(p._row));
+  readPairs_().filter(p => set[p.giver] || set[p.receiver]).sort((a, b) => b._row - a._row).forEach(p => sheet_(SHEET_PAIRS).deleteRow(p._row));
+  let groups = [];
+  try { groups = JSON.parse(readSettings_().families || '[]'); } catch (x) { groups = []; }
+  const cleaned = groups.map(g => g.filter(id => !set[id])).filter(g => g.length >= 2);
+  writeSettings_({ families: JSON.stringify(cleaned) });
 }
 
 function readSettings_() {
@@ -223,7 +466,12 @@ function cleanProfile_(p) {
   return {
     name: str_(p.name, 90), avatar: avatar, hobbies: hobbies, hobbyExtra: str_(p.hobbyExtra, 200),
     wishes: str_(p.wishes, 800), avoid: str_(p.avoid, 400), note: str_(p.note, 400),
+    department: str_(p.department, 90), email: String(p.email || '').trim().slice(0, 120), family: str_(p.family, 200),
   };
+}
+
+function validEmail_(s) {
+  return /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/.test(String(s || '').trim());
 }
 
 function str_(v, max) {
@@ -232,11 +480,16 @@ function str_(v, max) {
   return s;
 }
 
+function escapeHtml_(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function shuffle_(a) {
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     const t = a[i]; a[i] = a[j]; a[j] = t;
   }
+  return a;
 }
 
 function withLock_(fn) {

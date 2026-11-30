@@ -270,7 +270,31 @@ button, input, textarea { font: inherit; }
 .mlist .ask p { font-weight: 700; }
 .mlist .ask .warn { font-weight: 600; color: var(--frost); font-size: .9rem; }
 .mlist .ask .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.block { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
+.block h3 { font-size: 1.1rem; font-weight: 800; color: #ffe9a8; }
+.modeline { padding: 10px 14px; border-radius: 12px; font-weight: 700; }
+.modeline.test { background: rgba(242, 193, 78, .15); border: 1px solid rgba(242, 193, 78, .6); }
+.modeline.live { background: rgba(224, 72, 95, .15); border: 1px solid rgba(224, 72, 95, .6); }
+.notice.test { border-color: var(--gold); background: rgba(60, 45, 8, .85); font-weight: 700; }
+.ask-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(224, 72, 95, .14); border: 1px solid rgba(224, 72, 95, .55); width: 100%; }
+.ask-box p { font-weight: 700; }
+.ask-box .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.fam-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fam-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 12px; background: var(--night-3); border: 1px solid var(--line); }
+.pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.pick label { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--night-3); border: 1px solid var(--line); font-weight: 600; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.pick input { width: 18px; height: 18px; flex: none; accent-color: var(--berry); }
+.mlist .meta { flex: 1 1 100%; font-size: .85rem; color: var(--frost); overflow-wrap: anywhere; }
+.badge { display: inline-block; font-size: .72rem; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: var(--gold); color: var(--ink); margin-left: 6px; }
 .status { font-size: .92rem; color: var(--frost); min-height: 1.4em; }
+#music-btn { position: fixed; z-index: 6; right: max(14px, env(safe-area-inset-right, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--gold); background: rgba(14, 25, 48, .92); color: var(--gold); font-size: 1.5rem; cursor: pointer; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+#music-btn[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
+#music-panel { position: fixed; z-index: 6; right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 62px); width: min(300px, calc(100vw - 28px)); padding: 10px; border-radius: 16px; background: rgba(14, 25, 48, .96); border: 1px solid rgba(242, 193, 78, .6); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: 8px; }
+#music-panel .mp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 800; }
+#music-panel .mp-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; max-width: 100%; }
+#music-panel iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#music-panel a { color: var(--gold); font-size: .85rem; }
+#music-panel .sub { font-size: .85rem; color: var(--frost); }
 .status.ok { color: #8ee0b6; }
 .status.err { color: #ff9aa9; }
 
@@ -321,6 +345,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   </ol>
 
   <div id="notice" class="notice" hidden></div>
+  <div id="test-banner" class="notice test" hidden>Тестовий режим: це репетиція. Анкети й пари тимчасові, справжні листи не надсилаються.</div>
 
   <section id="event" class="rules" aria-labelledby="rules-title">
     <h2 id="rules-title">Умови гри</h2>
@@ -332,6 +357,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       <li>
         <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="6" y="9" width="28" height="25" rx="4" fill="#f6f8fc"/><rect x="6" y="9" width="28" height="8" rx="4" fill="#e0283f"/><rect x="6" y="13" width="28" height="4" fill="#e0283f"/><rect x="12" y="5" width="3" height="8" rx="1.5" fill="#3b4a5f"/><rect x="25" y="5" width="3" height="8" rx="1.5" fill="#3b4a5f"/><text x="20" y="30.5" text-anchor="middle" font-size="12" font-weight="800" fill="#1c2a44" font-family="Nunito, sans-serif">18</text></svg>
         <div><b>Обмін подарунками</b><span id="r-date">18 грудня, на корпоративі</span></div>
+      </li>
+      <li class="wide">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="#2f6fd0"/><circle cx="20" cy="20" r="11" fill="#f6f8fc"/><path d="M20 12 V20 L26 24" stroke="#1c2a44" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+        <div><b>Жеребкування</b><span id="r-draw">2 грудня. Після нього на пошту прийде PDF з анкетою твого підопічного.</span></div>
       </li>
       <li class="wide">
         <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="17" width="26" height="18" rx="3" fill="#e0283f"/><rect x="5" y="12" width="30" height="7" rx="2.5" fill="#ff4d64"/><rect x="18" y="12" width="4" height="23" fill="#f2c14e"/><path d="M20 12 C14 4 8 7 12 12Z M20 12 C26 4 32 7 28 12Z" fill="#f2c14e"/></svg>
@@ -354,9 +383,27 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     </details>
     <form class="form" id="form" novalidate>
       <div class="field">
-        <label for="f-name">Як тебе звати і де працюєш?</label>
-        <span class="hint">Прізвище, ім’я та відділ, щоб Санта точно тебе знайшов.</span>
-        <input type="text" id="f-name" maxlength="90" autocomplete="name" placeholder="Мурченко Барсик, відділ ловлі червоної крапки">
+        <label for="f-name">Як тебе звати?</label>
+        <span class="hint">Прізвище та ім’я, щоб Санта точно тебе знайшов.</span>
+        <input type="text" id="f-name" maxlength="90" autocomplete="name" placeholder="Мурченко Барсик">
+      </div>
+
+      <div class="field">
+        <label for="f-dept">Твій відділ</label>
+        <span class="hint">Люди з одного відділу не випадуть одне одному. Якщо відділу немає, залиш порожнім.</span>
+        <input type="text" id="f-dept" maxlength="90" placeholder="Відділ ловлі червоної крапки">
+      </div>
+
+      <div class="field">
+        <label for="f-email">Твоя пошта</label>
+        <span class="hint">Після жеребкування на неї прийде PDF з анкетою твого підопічного. Пошту бачить лише організатор.</span>
+        <input type="email" id="f-email" maxlength="120" autocomplete="email" inputmode="email" placeholder="name@example.com">
+      </div>
+
+      <div class="field">
+        <label for="f-family">Хтось із твоєї родини теж грає?</label>
+        <span class="hint">Напиши, хто саме. Ви не випадете одне одному. Необов’язково.</span>
+        <input type="text" id="f-family" maxlength="200" placeholder="Чоловік Мурко з відділу продажів">
       </div>
 
       <div class="field">
@@ -470,20 +517,59 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     <div>
       <div class="eyebrow">Панель організатора</div>
       <h2>Керування грою</h2>
-      <p class="sub" style="margin-top:6px">Цей розділ відкривається лише з паролем організатора. Учасники бачать тільки анкету й свого підопічного. Пари не показуються навіть тут, тож ти теж граєш чесно.</p>
+      <p class="sub" style="margin-top:6px">Цей розділ відкривається лише з паролем організатора. Пари тут не показуються, тож ти теж граєш чесно.</p>
     </div>
     <div><button class="btn ghost small" id="org-close" type="button">← До моєї анкети</button></div>
-    <div class="row">
-      <div class="mini"><label for="a-budget">Бюджет подарунка</label><div class="money"><input id="a-budget" type="text" maxlength="36" placeholder="до 1000"><span class="cur" aria-hidden="true">грн</span></div></div>
-      <div class="mini"><label for="a-date">Дата обміну</label><input id="a-date" type="text" maxlength="60" placeholder="18 грудня, корпоратив"></div>
-      <button class="btn ghost small" id="a-save" type="button">Зберегти</button>
+
+    <div class="block">
+      <h3>Режим гри</h3>
+      <p class="modeline" id="a-modeline"></p>
+      <div class="row" id="a-mode-actions"></div>
     </div>
-    <div class="row" id="a-draw-row"></div>
-    <p class="status" id="a-status" role="status"></p>
+
+    <div class="block">
+      <h3>Налаштування</h3>
+      <div class="row">
+        <div class="mini"><label for="a-budget">Бюджет подарунка</label><div class="money"><input id="a-budget" type="text" maxlength="36" placeholder="до 1000"><span class="cur" aria-hidden="true">грн</span></div></div>
+        <div class="mini"><label for="a-date">Дата обміну</label><input id="a-date" type="text" maxlength="60" placeholder="18 грудня, корпоратив"></div>
+        <div class="mini"><label for="a-drawdate">Дата жеребкування</label><input id="a-drawdate" type="text" maxlength="60" placeholder="2 грудня"></div>
+      </div>
+      <div class="row">
+        <div class="mini"><label for="a-testemail">Пошта для тестових листів</label><input id="a-testemail" type="email" maxlength="120" placeholder="твоя пошта"></div>
+        <button class="btn ghost small" id="a-save" type="button">Зберегти</button>
+      </div>
+      <p class="sub" style="font-size:.88rem">У тестовому режимі всі листи з PDF приходять тільки на цю пошту. Учасникам нічого не надсилається.</p>
+    </div>
+
+    <div class="block">
+      <h3>Жеребкування</h3>
+      <div class="row" id="a-draw-row"></div>
+      <div id="a-ask"></div>
+      <p class="status" id="a-status" role="status"></p>
+      <p class="sub" id="a-mailinfo" style="font-size:.9rem"></p>
+    </div>
+
+    <div class="block">
+      <h3>Пробний лист із PDF</h3>
+      <div class="row">
+        <div class="mini"><label for="a-mailto">Куди надіслати зразок</label><input id="a-mailto" type="email" maxlength="120" placeholder="твоя пошта"></div>
+        <button class="btn ghost small" id="a-mailtest" type="button">Надіслати зразок</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>Родини</h3>
+      <p class="sub">Люди з однієї групи не випадуть одне одному. Познач двох чи більше учасників і натисни «Додати групу».</p>
+      <ul class="fam-list" id="a-famlist"></ul>
+      <div class="pick" id="a-pick"></div>
+      <div><button class="btn ghost small" id="a-famadd" type="button" disabled>Додати групу</button></div>
+    </div>
+
     <div class="manage">
       <h3>Анкети учасників</h3>
       <p class="sub">Тут можна видалити анкету, наприклад дублікат або анкету людини, яка вибула. Перед видаленням сторінка перепитає.</p>
       <div id="a-forms"></div>
+      <div id="a-testclean"></div>
     </div>
   </section>
 
@@ -492,6 +578,13 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   </div>
 
   <footer>Зроблено з любов’ю, мандаринками й котячою шерстю</footer>
+</div>
+
+<button id="music-btn" type="button" aria-pressed="false" aria-label="Музика: Sia, Snowman" title="Музика">&#9835;</button>
+<div id="music-panel" hidden>
+  <div class="mp-head"><span>Sia — Snowman</span><button class="btn ghost small" id="music-stop" type="button">Вимкнути</button></div>
+  <div class="mp-frame" id="music-frame"></div>
+  <p class="sub" id="music-note"></p>
 </div>
 
 <script src="config.js"></script>
@@ -878,8 +971,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     draw: { status: "open" },
     editing: false,
     form: { avatar: "ginger", hobbies: new Set() },
-    pendingRemove: null, pendingReset: false, busy: false,
+    pendingRemove: null, ask: null, busy: false,
     orgPass: sess.get("org-pass"), orgUnlocked: false,
+    admin: { settings: {}, families: [], people: [], quota: undefined, mailStatus: { ok: 0, bad: 0, none: 0 }, loaded: false },
+    famPick: new Set(),
   };
   const wantsOrg = () => location.hash === "#organizer";
   const isOrg = () => wantsOrg() && S.orgUnlocked;
@@ -893,6 +988,10 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       S.pLoaded = true; S.failed = false;
       if (S.pendingRemove && !S.participants.has(S.pendingRemove)) S.pendingRemove = null;
     } catch { S.failed = true; }
+    if (isOrg()) {
+      try { await loadAdmin(); }
+      catch (x) { if (x.code === "bad_password") { leaveOrg(); return; } }
+    }
     if (S.token) {
       try {
         const m = await api("me", { token: S.token });
@@ -952,6 +1051,9 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   function fillForm(p) {
     if (!p) return;
     $("#f-name").value = p.name || "";
+    $("#f-dept").value = p.department || "";
+    $("#f-email").value = p.email || "";
+    $("#f-family").value = p.family || "";
     S.form.avatar = catById(p.avatar).id; syncAvatar();
     const hs = Array.isArray(p.hobbies) ? p.hobbies : [];
     S.form.hobbies = new Set(hs.filter(h => HOBBIES.includes(h)));
@@ -968,9 +1070,14 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const wishes = $("#f-wish").value.trim();
     if (!name) { err.textContent = "Напиши своє ім’я, щоб Санта знав, кому дарувати."; $("#f-name").focus(); return; }
     if (!wishes) { err.textContent = "Додай хоча б одну ідею подарунка."; $("#f-wish").focus(); return; }
+    const email = $("#f-email").value.trim();
+    if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/.test(email)) { err.textContent = "Перевір пошту: без неї не вдасться надіслати картку підопічного."; $("#f-email").focus(); return; }
     if (!API_URL) { err.textContent = "Сторінку ще не підключено до таблиці. Напиши організатору."; return; }
     const profile = {
       name,
+      department: $("#f-dept").value.trim(),
+      email,
+      family: $("#f-family").value.trim(),
       avatar: S.form.avatar,
       hobbies: [...S.form.hobbies],
       hobbyExtra: $("#f-hobby-extra").value.trim(),
@@ -989,7 +1096,9 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       await refresh();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (x) {
-      err.textContent = x.code === "drawn"
+      err.textContent = x.code === "invalid_email"
+        ? "Перевір адресу пошти."
+        : x.code === "drawn"
         ? "Жеребкування вже відбулося, нових учасників не додаємо. Напиши організатору."
         : x.code === "network"
           ? "Не вдалося з’єднатися. Перевір інтернет і спробуй ще раз."
@@ -1020,6 +1129,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const pic = el("div", { class: "pic" }); pic.append(svgNode(catSVG(p.avatar, { uid: uidKey })));
     const dl = el("dl");
     dl.append(el("div", {}, el("dd", { class: "name", text: p.name || "Без імені" })));
+    if (p.department) dl.append(el("div", {}, el("dt", { text: "Відділ" }), el("dd", { text: p.department })));
     if (hobbies.length || p.hobbyExtra) {
       const tags = el("div", { class: "tags" });
       hobbies.forEach(h => tags.append(el("span", { class: "tag", text: h })));
@@ -1093,6 +1203,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   function renderEvent() {
     $("#r-budget").textContent = withUah(S.draw.budget || "") || "до 1000 грн";
     $("#r-date").textContent = S.draw.date || "18 грудня, на корпоративі";
+    $("#r-draw").textContent = (S.draw.drawDate || "2 грудня") + ". Після нього на пошту прийде PDF з анкетою твого підопічного.";
     $("#event").hidden = wantsOrg();
   }
 
@@ -1151,118 +1262,201 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
   }
 
   /* ---------- Організатор ---------- */
-  function leaveOrg() { S.orgUnlocked = false; S.orgPass = null; sess.del("org-pass"); $("#org-pass").value = ""; $("#org-err").textContent = ""; location.hash = ""; }
+  function leaveOrg() { S.orgUnlocked = false; S.orgPass = null; S.ask = null; sess.del("org-pass"); $("#org-pass").value = ""; $("#org-err").textContent = ""; location.hash = ""; }
   const adminCall = (op, extra = {}) => api("admin", { password: S.orgPass, op, ...extra });
+  const isTest = () => (S.draw.mode || "test") !== "live";
+
+  async function loadAdmin() {
+    const r = await adminCall("info");
+    S.admin = { settings: r.settings || {}, families: r.families || [], people: r.people || [], quota: r.quota, mailStatus: r.mailStatus || { ok: 0, bad: 0, none: 0 }, loaded: true };
+    S.famPick = new Set([...S.famPick].filter(id => S.admin.people.some(p => p.id === id)));
+  }
+  const nameOf = (id) => (S.admin.people.find(p => p.id === id) || {}).name || "—";
+
+  function setStatus(text, kind = "") { const s = $("#a-status"); s.textContent = text; s.className = "status " + kind; }
+  // Поле оновлюється, лише коли значення на сервері змінилося: те, що людина вже ввела, не затирається.
+  const seenValue = {};
+  function fillIf(sel, value) { if (seenValue[sel] === value) return; seenValue[sel] = value; const n = $(sel); if (document.activeElement !== n) n.value = value; }
+
+  function askBox(text, yes, onYes) {
+    return el("div", { class: "ask-box", role: "alertdialog", "aria-label": "Підтвердження" },
+      el("p", { text }),
+      el("div", { class: "btns" },
+        el("button", { type: "button", class: "btn small", text: yes, disabled: S.busy ? "" : null, onclick: onYes }),
+        el("button", { type: "button", class: "btn ghost small", text: "Ні, залишити", onclick: () => { S.ask = null; render(); } }),
+      ));
+  }
+
+  function mailSummary(r) {
+    if (r.stopped === "no_test_email") return "Пари готові, але листів немає: вкажи пошту для тестових листів, збережи і натисни «Надіслати листи повторно».";
+    if (r.stopped === "mail_permission") return "Пари готові, але листи не пішли: у таблиці вибери «🎅 Таємний Санта → 3. Дозволити надсилання пошти», потім натисни «Надіслати листи повторно».";
+    const parts = [`Надіслано листів: ${r.sent || 0}.`];
+    if (r.noEmail && r.noEmail.length) parts.push("Без пошти: " + r.noEmail.join(", ") + ".");
+    if (r.failed && r.failed.length) parts.push("Не вдалося надіслати: " + r.failed.join(", ") + (r.stopped === "quota" ? " (вичерпано ліміт пошти на сьогодні)." : "."));
+    return parts.join(" ");
+  }
+  function adminError(x, fallback) {
+    switch (x.code) {
+      case "bad_password": leaveOrg(); return "Пароль змінився. Увійди ще раз.";
+      case "too_few": return "Потрібно щонайменше 3 учасники.";
+      case "impossible": return "За такими правилами пари скласти не вдається: забагато людей з одного відділу або з однієї родини. Прибери частину груп або додай учасників.";
+      case "already_drawn": return "Жеребкування вже проведено. Спершу відкоти його.";
+      case "invalid_email": return "Перевір адресу пошти.";
+      case "mail_permission": return "Немає дозволу на надсилання пошти. У таблиці вибери «🎅 Таємний Санта → 3. Дозволити надсилання пошти».";
+      case "network": return "Не вдалося з’єднатися. Перевір інтернет.";
+      default: return fallback;
+    }
+  }
+
+  async function run(pending, fn, done, fail) {
+    if (S.busy || !isOrg()) return;
+    S.busy = true; S.ask = null; S.pendingRemove = null; render();
+    if (pending) setStatus(pending);
+    try { const r = await fn(); setStatus(typeof done === "function" ? done(r) : done, "ok"); }
+    catch (x) { setStatus(adminError(x, fail), "err"); }
+    finally { S.busy = false; await refresh(); }
+  }
+
+  const setMode = (mode) => run("Перемикаю режим…", () => adminCall("setMode", { mode }), mode === "live" ? "Тепер справжній режим. Пари скинуто." : "Повернулись у тестовий режим. Пари скинуто.", "Не вдалося змінити режим.");
+  const runDraw = () => run("Котики перемішують папірці…", () => adminCall("draw"), r => "Жеребкування проведено" + (r.mode === "live" ? ". " : " (тест). ") + mailSummary(r), "Жеребкування не вдалося. Спробуй ще раз.");
+  const resend = () => run("Надсилаю листи…", () => adminCall("resend"), mailSummary, "Не вдалося надіслати листи.");
+  const resetDraw = () => run("Відкочую жеребкування…", () => adminCall("reset"), "Жеребкування відкочено. Анкети збережено, можна проводити знову.", "Не вдалося відкотити жеребкування.");
+  const deleteTest = () => run("Видаляю тестові анкети…", () => adminCall("deleteTest"), r => `Видалено тестових анкет: ${r.removed || 0}. Пари скинуто.`, "Не вдалося видалити тестові анкети.");
+  const saveFamilies = (groups) => run(null, () => adminCall("families", { groups }), "Групи збережено.", "Не вдалося зберегти групи.");
+  const removeParticipant = (id) => {
+    if (S.pendingRemove !== id) return;
+    const name = nameOf(id);
+    return run(null, () => adminCall("delete", { id }), `Анкету «${name}» видалено.` + (S.draw.status === "drawn" ? " Жеребкування вже було: відкоти його й проведи знову." : ""), "Не вдалося видалити анкету. Спробуй ще раз.");
+  };
 
   function renderAdmin() {
     const a = $("#admin");
     a.hidden = !isOrg();
     if (a.hidden) return;
-    const bud = $("#a-budget"), dt = $("#a-date");
-    if (document.activeElement !== bud) bud.value = stripUah(S.draw.budget || "");
-    renderForms();
-    if (document.activeElement !== dt) dt.value = S.draw.date || "";
+    const A = S.admin, test = isTest();
+    const n = A.loaded ? A.people.length : S.participants.size;
+    const drawn = S.draw.status === "drawn";
+
+    // режим
+    const ml = $("#a-modeline");
+    ml.className = "modeline " + (test ? "test" : "live");
+    ml.textContent = test
+      ? "Тестовий режим. Жеребкування можна повторювати скільки завгодно. Листи з PDF приходять лише на тестову пошту, учасникам нічого не надсилається. Нові анкети вважаються тестовими."
+      : "Справжній режим. Листи з PDF підуть учасникам на їхні пошти.";
+    const ma = $("#a-mode-actions"); ma.replaceChildren();
+    if (S.ask === "live") ma.append(askBox("Перейти до справжньої гри? Усі поточні пари буде скинуто. Тестові анкети краще видалити заздалегідь.", "Так, перейти", () => setMode("live")));
+    else if (S.ask === "test") ma.append(askBox("Повернутись у тестовий режим? Поточні пари буде скинуто, листи учасникам більше не надсилатимуться.", "Так, повернутись", () => setMode("test")));
+    else ma.append(el("button", { type: "button", class: "btn small " + (test ? "gold" : "ghost"), text: test ? "Перейти до справжньої гри" : "Повернутись у тестовий режим", disabled: S.busy ? "" : null, onclick: () => { S.ask = test ? "live" : "test"; render(); } }));
+
+    // налаштування
+    fillIf("#a-budget", stripUah(S.draw.budget || ""));
+    fillIf("#a-date", S.draw.date || "");
+    fillIf("#a-drawdate", S.draw.drawDate || "");
+    fillIf("#a-testemail", A.settings.testEmail || "");
+
+    // жеребкування
     const row = $("#a-draw-row"); row.replaceChildren();
-    const n = S.participants.size;
-    if (S.draw.status !== "drawn") {
-      const b = el("button", { type: "button", class: "btn gold", text: "Провести жеребкування", onclick: runDraw });
-      if (n < 3) b.disabled = true;
-      row.append(b);
-      row.append(el("span", { class: "sub", text: n < 3 ? `Потрібно щонайменше 3 учасники. Зараз: ${n}.` : `Кожен із ${n} отримає підопічного, ніхто не випаде сам собі.` }));
+    const ask = $("#a-ask"); ask.replaceChildren();
+    if (!drawn) {
+      if (S.ask === "draw") {
+        ask.append(askBox(`Провести справжнє жеребкування для ${n} учасників? Листи з PDF одразу підуть на їхні пошти.`, "Так, провести й розіслати", runDraw));
+      } else {
+        const b = el("button", { type: "button", class: "btn gold", text: "Провести жеребкування", onclick: test ? runDraw : () => { S.ask = "draw"; render(); } });
+        if (n < 3 || S.busy) b.disabled = true;
+        row.append(b, el("span", { class: "sub", text: n < 3 ? `Потрібно щонайменше 3 учасники. Зараз: ${n}.` : `Учасників: ${n}. Ніхто не випаде сам собі, людям з одного відділу чи родини.` }));
+      }
     } else {
       const when = S.draw.drawnAt ? new Date(S.draw.drawnAt).toLocaleString("uk-UA", { dateStyle: "medium", timeStyle: "short" }) : "";
-      row.append(el("span", { class: "sub", text: `Жеребкування проведено${when ? " " + when : ""} для ${S.draw.count || "?"} учасників.` }));
-      if (!S.pendingReset) {
-        row.append(el("button", { type: "button", class: "btn ghost small", text: "Скинути й перетягнути", onclick: () => { S.pendingReset = true; render(); } }));
-      } else {
-        row.append(
-          el("button", { type: "button", class: "btn small", text: "Так, скинути всі пари", onclick: resetDraw }),
-          el("button", { type: "button", class: "btn ghost small", text: "Ні, залишити", onclick: () => { S.pendingReset = false; render(); } }),
-        );
-      }
+      row.append(el("span", { class: "sub", text: `Жеребкування проведено${when ? " " + when : ""} для ${S.draw.count || "?"} учасників (${test ? "тест" : "справжнє"}).` }));
+      const ms = A.mailStatus || {};
+      if ((ms.bad || 0) + (ms.none || 0) > 0) row.append(el("button", { type: "button", class: "btn small", text: "Надіслати листи повторно", disabled: S.busy ? "" : null, onclick: resend }));
+      if (S.ask === "reset") ask.append(askBox("Відкотити жеребкування? Усі пари зникнуть, учасники знову побачать «Чекаємо на жеребкування». Анкети збережуться.", "Так, відкотити", resetDraw));
+      else row.append(el("button", { type: "button", class: "btn ghost small", text: "Відкотити жеребкування", disabled: S.busy ? "" : null, onclick: () => { S.ask = "reset"; render(); } }));
     }
-    row.querySelectorAll("button").forEach(b => { if (S.busy) b.disabled = true; });
+    const ms = A.mailStatus || {};
+    let info = drawn ? `Листи: надіслано ${ms.ok || 0}, не надіслано ${(ms.bad || 0) + (ms.none || 0)}. ` : "";
+    if (A.loaded && A.quota === null) info += "Дозвіл на пошту ще не надано: у таблиці вибери «🎅 Таємний Санта → 3. Дозволити надсилання пошти». ";
+    else if (typeof A.quota === "number") info += `Ліміт пошти на сьогодні: ще ${A.quota} листів. `;
+    const noMail = A.people.filter(p => !p.email).length;
+    if (!test && noMail) info += `Без пошти: ${noMail} учасників, їм лист не дійде.`;
+    $("#a-mailinfo").textContent = info.trim();
+
+    renderFamilies();
+    renderForms();
+  }
+
+  function renderFamilies() {
+    const A = S.admin;
+    const list = $("#a-famlist"); list.replaceChildren();
+    if (!A.families.length) list.append(el("li", {}, el("span", { class: "sub", text: "Груп поки немає." })));
+    A.families.forEach((g, gi) => list.append(el("li", {},
+      el("span", { text: g.map(nameOf).join(" + ") }),
+      el("button", { type: "button", class: "btn ghost small", text: "Прибрати", disabled: S.busy ? "" : null, onclick: () => saveFamilies(A.families.filter((_, k) => k !== gi)) }),
+    )));
+    const add = $("#a-famadd");
+    const syncAdd = () => { add.disabled = S.famPick.size < 2 || S.busy; };
+    const pick = $("#a-pick"); pick.replaceChildren();
+    A.people.forEach(p => {
+      const id = "pk-" + p.id;
+      const cb = el("input", { type: "checkbox", id });
+      cb.checked = S.famPick.has(p.id);
+      cb.addEventListener("change", () => { cb.checked ? S.famPick.add(p.id) : S.famPick.delete(p.id); syncAdd(); });
+      pick.append(el("label", { for: id }, cb, document.createTextNode(p.name + (p.family ? ` (пише: ${p.family})` : ""))));
+    });
+    syncAdd();
   }
 
   function renderForms() {
     const box = $("#a-forms"); box.replaceChildren();
-    const list = sortedParticipants();
-    if (!list.length) { box.append(el("p", { class: "sub", text: "Анкет поки немає." })); return; }
-    const ul = el("ul", { class: "mlist" });
-    list.forEach(([id, p], i) => {
-      const name = p.name || "Без імені";
-      const li = el("li");
-      li.append(svgNode(catSVG(p.avatar, { uid: "m" + i, hat: false })));
-      li.append(el("span", { class: "mname", text: name + (id === S.myId ? " (твоя анкета)" : "") }));
-      if (S.pendingRemove !== id) {
-        li.append(el("button", {
-          type: "button", class: "btn ghost small", text: "Видалити анкету",
-          "aria-label": `Видалити анкету: ${name}`,
-          onclick: () => { S.pendingRemove = id; render(); const b = document.querySelector("#a-forms .ask .btn"); if (b) b.focus(); },
-        }));
-      } else {
-        const ask = el("div", { class: "ask", role: "alertdialog", "aria-label": "Підтвердження видалення" });
-        ask.append(el("p", { text: `Точно видалити анкету «${name}»? Відновити її не вийде.` }));
-        if (S.draw.status === "drawn") ask.append(el("p", { class: "warn", text: "Жеребкування вже відбулося. Після видалення скинь пари й проведи жеребкування заново, інакше чийсь Санта залишиться без підопічного." }));
-        ask.append(el("div", { class: "btns" },
-          el("button", { type: "button", class: "btn small", text: "Так, видалити", disabled: S.busy ? "" : null, onclick: () => removeParticipant(id) }),
-          el("button", { type: "button", class: "btn ghost small", text: "Ні, залишити", onclick: () => { S.pendingRemove = null; render(); } }),
-        ));
-        li.append(ask);
-      }
-      ul.append(li);
-    });
-    box.append(ul);
+    const people = S.admin.loaded ? S.admin.people : sortedParticipants().map(([id, p]) => ({ id, name: p.name, avatar: p.avatar }));
+    if (!people.length) box.append(el("p", { class: "sub", text: "Анкет поки немає." }));
+    else {
+      const ul = el("ul", { class: "mlist" });
+      people.forEach((p, i) => {
+        const name = p.name || "Без імені";
+        const li = el("li");
+        li.append(svgNode(catSVG(p.avatar, { uid: "m" + i, hat: false })));
+        const nm = el("span", { class: "mname", text: name + (p.id === S.myId ? " (твоя анкета)" : "") });
+        if (p.test) nm.append(el("span", { class: "badge", text: "ТЕСТ" }));
+        li.append(nm);
+        if (S.admin.loaded) li.append(el("span", { class: "meta", text: [p.department ? "Відділ: " + p.department : "Відділ не вказано", p.email || "без пошти", p.family ? "Родина: " + p.family : ""].filter(Boolean).join(" · ") }));
+        if (S.pendingRemove !== p.id) {
+          li.append(el("button", {
+            type: "button", class: "btn ghost small", text: "Видалити анкету", disabled: S.busy ? "" : null,
+            "aria-label": `Видалити анкету: ${name}`,
+            onclick: () => { S.pendingRemove = p.id; render(); const b = document.querySelector("#a-forms .ask .btn"); if (b) b.focus(); },
+          }));
+        } else {
+          const askEl = el("div", { class: "ask", role: "alertdialog", "aria-label": "Підтвердження видалення" });
+          askEl.append(el("p", { text: `Точно видалити анкету «${name}»? Відновити її не вийде.` }));
+          if (S.draw.status === "drawn") askEl.append(el("p", { class: "warn", text: "Жеребкування вже відбулося. Після видалення відкоти його й проведи знову, інакше чийсь Санта залишиться без підопічного." }));
+          askEl.append(el("div", { class: "btns" },
+            el("button", { type: "button", class: "btn small", text: "Так, видалити", disabled: S.busy ? "" : null, onclick: () => removeParticipant(p.id) }),
+            el("button", { type: "button", class: "btn ghost small", text: "Ні, залишити", onclick: () => { S.pendingRemove = null; render(); } }),
+          ));
+          li.append(askEl);
+        }
+        ul.append(li);
+      });
+      box.append(ul);
+    }
+    const tc = $("#a-testclean"); tc.replaceChildren();
+    const testCount = S.admin.people.filter(p => p.test).length;
+    if (testCount) {
+      if (S.ask === "cleantest") tc.append(askBox(`Видалити всі тестові анкети (${testCount})? Пари також скинуться. Справжні анкети залишаться.`, "Так, видалити тестові", deleteTest));
+      else tc.append(el("button", { type: "button", class: "btn ghost small", text: `Видалити всі тестові анкети (${testCount})`, disabled: S.busy ? "" : null, onclick: () => { S.ask = "cleantest"; render(); } }));
+    }
   }
 
-  function setStatus(text, kind = "") { const s = $("#a-status"); s.textContent = text; s.className = "status " + kind; }
-  function adminError(x, fallback) {
-    if (x.code === "bad_password") { leaveOrg(); return "Пароль змінився. Увійди ще раз."; }
-    if (x.code === "too_few") return "Потрібно щонайменше 3 учасники.";
-    if (x.code === "network") return "Не вдалося з’єднатися. Перевір інтернет.";
-    return fallback;
-  }
-
-  async function removeParticipant(id) {
-    if (!isOrg() || S.busy || S.pendingRemove !== id) return;
-    const name = S.participants.get(id)?.name || "Без імені";
-    S.busy = true; S.pendingRemove = null; render();
-    try {
-      await adminCall("delete", { id });
-      if (id === S.myId) { S.me = null; S.myId = null; S.ward = null; S.token = null; store.set(TOKEN_KEY, ""); }
-      setStatus(`Анкету «${name}» видалено.`, "ok");
-    } catch (x) { setStatus(adminError(x, "Не вдалося видалити анкету. Спробуй ще раз."), "err"); }
-    finally { S.busy = false; await refresh(); }
-  }
-
-  async function runDraw() {
-    if (S.busy || !isOrg()) return;
-    S.busy = true; render(); setStatus("Котики перемішують папірці…");
-    try {
-      await adminCall("draw");
-      setStatus("Готово! Кожен учасник уже бачить свого підопічного.", "ok");
-    } catch (x) { setStatus(adminError(x, "Жеребкування не вдалося. Спробуй ще раз."), "err"); }
-    finally { S.busy = false; await refresh(); }
-  }
-
-  async function resetDraw() {
-    if (S.busy || !isOrg()) return;
-    S.busy = true; S.pendingReset = false; render(); setStatus("Збираємо папірці назад у шапку…");
-    try {
-      await adminCall("reset");
-      setStatus("Пари скинуто. Можна додати нових учасників і перетягнути.", "ok");
-    } catch (x) { setStatus(adminError(x, "Не вдалося скинути жеребкування."), "err"); }
-    finally { S.busy = false; await refresh(); }
-  }
-
-  $("#a-save").addEventListener("click", async () => {
-    if (!isOrg()) return;
-    try {
-      await adminCall("settings", { budget: withUah($("#a-budget").value), date: $("#a-date").value.trim() });
-      setStatus("Збережено.", "ok");
-      await refresh();
-    } catch (x) { setStatus(adminError(x, "Не вдалося зберегти налаштування."), "err"); }
+  $("#a-save").addEventListener("click", () => {
+    const payload = { budget: withUah($("#a-budget").value), date: $("#a-date").value.trim(), drawDate: $("#a-drawdate").value.trim(), testEmail: $("#a-testemail").value.trim() };
+    run("Зберігаю…", () => adminCall("settings", payload), "Збережено.", "Не вдалося зберегти налаштування.");
   });
+  $("#a-mailtest").addEventListener("click", () => {
+    const to = $("#a-mailto").value.trim();
+    run("Надсилаю зразок…", () => adminCall("testMail", { to }), "Зразок надіслано. Перевір пошту й папку «Спам».", "Не вдалося надіслати зразок.");
+  });
+  $("#a-famadd").addEventListener("click", () => { const groups = [...S.admin.families, [...S.famPick]]; S.famPick = new Set(); saveFamilies(groups); });
 
   $("#org-open").addEventListener("click", () => { location.hash = "organizer"; });
   $("#org-close").addEventListener("click", leaveOrg);
@@ -1277,13 +1471,13 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     try {
       await api("admin", { password: v, op: "check" });
       S.orgPass = v; S.orgUnlocked = true; sess.set("org-pass", v); $("#org-pass").value = "";
-      render(); window.scrollTo({ top: 0 });
+      await refresh(); window.scrollTo({ top: 0 });
     } catch (x) {
       err.textContent = x.code === "bad_password" ? "Пароль неправильний." : x.code === "no_password" ? "Пароль організатора ще не встановлено в таблиці (меню «Таємний Санта»)." : "Не вдалося перевірити пароль. Спробуй ще раз.";
       $("#org-pass").select();
     } finally { btn.disabled = false; }
   });
-  addEventListener("hashchange", () => { S.pendingRemove = null; S.pendingReset = false; render(); window.scrollTo({ top: 0 }); });
+  addEventListener("hashchange", () => { S.pendingRemove = null; S.ask = null; render(); window.scrollTo({ top: 0 }); });
 
   function render() {
     const me = S.me;
@@ -1316,6 +1510,7 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
       li.className = i < step || (i === 3 && drawn && me) ? "done" : i === step ? "now" : "";
     });
 
+    $("#test-banner").hidden = !(API_URL && S.pLoaded && isTest()) || locked;
     const nt = $("#notice");
     let msg = "";
     if (!API_URL) msg = "Сторінку ще не підключено до Google Таблиці, тому анкети поки не зберігаються. Організатору: встав адресу скрипта у файл config.js.";
@@ -1332,6 +1527,26 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     renderPeople();
     renderAdmin();
   }
+
+  /* ---------- Музика ---------- */
+  (() => {
+    const btn = $("#music-btn"), panel = $("#music-panel"), frame = $("#music-frame"), note = $("#music-note");
+    const id = String(window.SANTA_MUSIC_ID || "").trim().replace(/[^\w-]/g, "");
+    const link = id ? "https://www.youtube.com/watch?v=" + id : "https://www.youtube.com/results?search_query=Sia+Snowman+official+video";
+    note.replaceChildren(el("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: "Не грає? Відкрити на YouTube" }));
+    let playing = false;
+    const sync = () => btn.setAttribute("aria-pressed", String(playing));
+    const start = () => {
+      if (frame.firstChild || !id) return;
+      frame.append(el("iframe", {
+        src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&playsinline=1&rel=0`,
+        allow: "autoplay; encrypted-media; picture-in-picture", title: "Sia — Snowman", referrerpolicy: "strict-origin-when-cross-origin",
+      }));
+      playing = true;
+    };
+    btn.addEventListener("click", () => { if (panel.hidden) { panel.hidden = false; start(); } else panel.hidden = true; sync(); });
+    $("#music-stop").addEventListener("click", () => { frame.replaceChildren(); playing = false; panel.hidden = true; sync(); });
+  })();
 
   /* ---------- Старт ---------- */
   buildForm();
