@@ -7,15 +7,15 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 9;
+const SCRIPT_VERSION = 10;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
 const SHEET_SETTINGS = 'Налаштування (сторінка)';
 
 // Нові стовпчики додаються тільки в кінець, щоб не зламати вже наявні дані.
-const PEOPLE_COLS = ['id', 'token', 'name', 'avatar', 'hobbies', 'hobbyExtra', 'wishes', 'avoid', 'note', 'joinedAt', 'updatedAt', 'department', 'email', 'family', 'test'];
-const PEOPLE_TITLES = ['ID', 'Особистий код', "Ім'я", 'Котик', 'Хобі', 'Інші хобі', 'Хоче отримати', 'Не дарувати', 'Записка для Санти', 'Заповнено', 'Оновлено', 'Відділ', 'Email', "Сім'я (з анкети)", 'Тестова'];
+const PEOPLE_COLS = ['id', 'token', 'name', 'avatar', 'hobbies', 'hobbyExtra', 'wishes', 'avoid', 'note', 'joinedAt', 'updatedAt', 'department', 'email', 'family', 'test', 'aliases'];
+const PEOPLE_TITLES = ['ID', 'Особистий код', "Ім'я", 'Котик', 'Хобі', 'Інші хобі', 'Хоче отримати', 'Не дарувати', 'Записка для Санти', 'Заповнено', 'Оновлено', 'Відділ', 'Email', "Сім'я (з анкети)", 'Тестова', 'Старі коди'];
 const PAIRS_TITLES = ['Хто дарує (ID)', 'Кому (ID)', 'Лист'];
 
 const DEFAULT_SETTINGS = {
@@ -44,6 +44,7 @@ function setup() {
   people.getRange(1, 1, people.getMaxRows(), PEOPLE_COLS.length).setNumberFormat('@');
   people.setFrozenRows(1);
   people.hideColumns(2); // особисті коди учасників
+  people.hideColumns(PEOPLE_COLS.indexOf('aliases') + 1); // коди з прибраних дублікатів
 
   const pairs = sheet_(SHEET_PAIRS);
   pairs.getRange(1, 1, 1, PAIRS_TITLES.length).setValues([PAIRS_TITLES]);
@@ -180,6 +181,8 @@ function join_(token, profile) {
   }
   const st = readSettings_();
   if (st.status === 'drawn') throw { code: 'drawn' };
+  const mail = clean.email.toLowerCase();
+  if (readPeople_().some(p => String(p.email || '').trim().toLowerCase() === mail)) throw { code: 'duplicate_email' };
   const row = Object.assign({
     id: Utilities.getUuid().slice(0, 8), token: Utilities.getUuid(), joinedAt: now, updatedAt: now,
     test: st.mode === 'live' ? '' : '1',
@@ -198,13 +201,16 @@ function admin_(req) {
     case 'check': return { ok: true };
 
     case 'info': {
+      let deduped = [];
+      if (readSettings_().status !== 'drawn') deduped = withLock_(dedupe_);
+      const dupNow = duplicateGroups_(readPeople_()).map(g => g.map(p => p.name));
       let quota = null;
       try { quota = MailApp.getRemainingDailyQuota(); } catch (x) { quota = null; }
       const st = readSettings_();
       let families = [];
       try { families = JSON.parse(st.families || '[]'); } catch (x) { families = []; }
       return {
-        ok: true, version: SCRIPT_VERSION, quota: quota, settings: st, families: families,
+        ok: true, version: SCRIPT_VERSION, quota: quota, settings: st, families: families, deduped: deduped, duplicates: dupNow,
         people: readPeople_().map(p => ({ id: p.id, name: p.name, avatar: p.avatar, department: p.department, email: p.email, family: p.family, test: p.test === '1' })),
         mailStatus: readPairs_().reduce((acc, p) => { acc[p.mail ? (/ok$/.test(p.mail) ? 'ok' : 'bad') : 'none']++; return acc; }, { ok: 0, bad: 0, none: 0 }),
       };
@@ -247,6 +253,8 @@ function admin_(req) {
       return { ok: true, found: found, missing: readPeople_().filter(p => !validEmail_(p.email)).map(p => p.name) };
     });
 
+    case 'dedupe': return withLock_(() => ({ ok: true, removed: dedupe_() }));
+
     case 'delete': return withLock_(() => {
       removePeople_([String(req.id || '')]);
       return { ok: true };
@@ -264,6 +272,7 @@ function admin_(req) {
       withLock_(() => {
         const st = readSettings_();
         if (st.status === 'drawn') throw { code: 'already_drawn' };
+        dedupe_();
         const people = readPeople_();
         if (people.length < 3) throw { code: 'too_few' };
         let groups = [];
@@ -715,7 +724,7 @@ function toRow_(o) {
 function findByToken_(token) {
   token = String(token || '');
   if (!token) return null;
-  return readPeople_().find(p => p.token === token) || null;
+  return readPeople_().find(p => p.token === token || String(p.aliases || '').split(',').indexOf(token) >= 0) || null;
 }
 
 /** Те, що людина бачить про себе. */
@@ -835,6 +844,56 @@ function repairEmails_() {
     if (list.length === 1) { sh.getRange(i + 2, emailCol + 1).setValue(hits[list[0]]); fixed++; }
   });
   return fixed;
+}
+
+/**
+ * Групи анкет однієї людини: однакова пошта; або однакові ім'я й відділ, коли в однієї з анкет пошти немає.
+ * Однакові ім'я й відділ з різними поштами вважаються різними людьми.
+ */
+function duplicateGroups_(people) {
+  const gOf = {};
+  const byEmail = {};
+  people.forEach(p => {
+    const e = validEmail_(p.email) ? String(p.email).trim().toLowerCase() : '';
+    if (e) (byEmail[e] = byEmail[e] || []).push(p);
+  });
+  Object.keys(byEmail).forEach(e => { const g = byEmail[e]; g.forEach(p => { gOf[p.id] = g; }); });
+  const byName = {};
+  people.forEach(p => { const k = nameKey_(p.name) + '|' + normDept_(p.department); (byName[k] = byName[k] || []).push(p); });
+  Object.keys(byName).forEach(k => {
+    const list = byName[k];
+    const noMail = list.filter(p => !gOf[p.id]);
+    if (!noMail.length) return;
+    const mailGroups = [];
+    list.forEach(p => { if (gOf[p.id] && mailGroups.indexOf(gOf[p.id]) < 0) mailGroups.push(gOf[p.id]); });
+    if (mailGroups.length === 1) noMail.forEach(p => { mailGroups[0].push(p); gOf[p.id] = mailGroups[0]; });
+    else if (!mailGroups.length && noMail.length > 1) { const g = noMail.slice(); noMail.forEach(p => { gOf[p.id] = g; }); }
+  });
+  const seen = [];
+  Object.keys(gOf).forEach(id => { const g = gOf[id]; if (g.length > 1 && seen.indexOf(g) < 0) seen.push(g); });
+  return seen;
+}
+
+/** Прибирає дублікати: лишає найсвіжішу анкету (з поштою), старі коди продовжують працювати. Повертає імена прибраних. */
+function dedupe_() {
+  const groups = duplicateGroups_(readPeople_());
+  if (!groups.length) return [];
+  const sh = sheet_(SHEET_PEOPLE);
+  const removeIds = [], removedNames = [];
+  groups.forEach(g => {
+    const sorted = g.slice().sort((a, b) => (validEmail_(b.email) - validEmail_(a.email)) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const keep = sorted[0], rest = sorted.slice(1);
+    const aliases = String(keep.aliases || '').split(',').filter(Boolean);
+    rest.forEach(p => {
+      [p.token].concat(String(p.aliases || '').split(',')).filter(Boolean).forEach(t => { if (t !== keep.token && aliases.indexOf(t) < 0) aliases.push(t); });
+      if (!validEmail_(keep.email) && validEmail_(p.email)) keep.email = p.email;
+      removeIds.push(p.id); removedNames.push(p.name);
+    });
+    keep.aliases = aliases.join(',');
+    sh.getRange(keep._row, 1, 1, PEOPLE_COLS.length).setValues([toRow_(keep)]);
+  });
+  removePeople_(removeIds);
+  return removedNames;
 }
 
 function validEmail_(s) {
