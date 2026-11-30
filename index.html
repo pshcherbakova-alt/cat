@@ -1382,7 +1382,8 @@ footer { align-self: center; text-align: center; color: var(--snow); font-family
     const ask = $("#a-ask"); ask.replaceChildren();
     if (!drawn) {
       if (S.ask === "draw") {
-        ask.append(askBox(`Провести справжнє жеребкування для ${n} учасників? Листи з PDF одразу підуть на їхні пошти.`, "Так, провести й розіслати", runDraw));
+        const noMailNow = A.people.filter(p => !p.email).length;
+        ask.append(askBox(`Провести справжнє жеребкування для ${n} учасників? Листи з PDF одразу підуть на їхні пошти.` + (noMailNow ? ` Увага: у ${noMailNow} учасників немає пошти, їм лист не прийде. Краще спершу попроси їх додати пошту в анкету.` : ""), "Так, провести й розіслати", runDraw));
       } else {
         const b = el("button", { type: "button", class: "btn gold", text: "Провести жеребкування", onclick: test ? runDraw : () => { S.ask = "draw"; render(); } });
         if (n < 3 || S.busy) b.disabled = true;
