@@ -7,7 +7,7 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 3;
+const SCRIPT_VERSION = 4;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
