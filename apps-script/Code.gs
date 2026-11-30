@@ -7,7 +7,7 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 4;
+const SCRIPT_VERSION = 5;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
@@ -71,7 +71,9 @@ function setPassword() {
 function authorize() {
   const left = MailApp.getRemainingDailyQuota();
   Utilities.newBlob('<p>test</p>', 'text/html', 'test.html').getAs('application/pdf'); // перевірка створення PDF
-  const cat = avatarDataUri_('ginger') ? 'Картинки котиків завантажуються.' : 'УВАГА: картинки котиків не завантажились. Перевір, що GitHub Pages увімкнено і посилання на сторінку відкривається.';
+  const cat = avatarBase64_('ginger') && backgroundBlob_() ? 'Фон і картинки котиків завантажуються.' : 'УВАГА: фон або картинки котиків не завантажились. Перевір, що GitHub Pages увімкнено і посилання на сторінку відкривається.';
+  const tmp = SlidesApp.create('Santa-test'); // перевірка доступу до Презентацій і Диска
+  DriveApp.getFileById(tmp.getId()).setTrashed(true);
   SpreadsheetApp.getUi().alert('Дозвіл є, PDF створюється. Сьогодні можна надіслати ще листів: ' + left + '.\n' + cat + '\n\nНе забудь розгорнути нову версію: Розгорнути → Керувати розгортаннями → ✏️ → Нова версія.');
 }
 
@@ -238,8 +240,8 @@ function admin_(req) {
     case 'testMail': {
       const to = String(req.to || '').trim();
       if (!validEmail_(to)) throw { code: 'invalid_email' };
-      sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
-      return { ok: true, avatar: !!avatarDataUri_('ginger') };
+      const made = sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
+      return { ok: true, avatar: made.avatar, engine: made.engine, reason: made.reason };
     }
 
     default: throw { code: 'unknown_action' };
@@ -322,7 +324,8 @@ function normDept_(s) {
 function sendMails_() {
   const st = readSettings_();
   const live = st.mode === 'live';
-  const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '', reason: '', noAvatar: false };
+  const t0 = Date.now();
+  const out = { mode: st.mode, sent: 0, failed: [], noEmail: [], stopped: '', reason: '', noAvatar: false, fallback: false, fallbackReason: '', left: 0 };
   if (!live && !validEmail_(st.testEmail)) { out.stopped = 'no_test_email'; return out; }
   let quota;
   try { quota = MailApp.getRemainingDailyQuota(); } catch (x) { out.stopped = 'mail_permission'; return out; }
@@ -333,14 +336,16 @@ function sendMails_() {
   const todo = readPairs_().filter(p => !/ok$/.test(p.mail));
   for (let i = 0; i < todo.length; i++) {
     const p = todo[i];
+    if (Date.now() - t0 > 270000) { out.stopped = 'time'; out.left = todo.length - i; break; } // ліміт виконання Google ~6 хвилин
     const giver = byId[p.giver], ward = byId[p.receiver];
     if (!giver || !ward) { ps.getRange(p._row, 3).setValue('error'); out.failed.push(giver ? giver.name : '—'); continue; }
     const to = live ? giver.email : st.testEmail;
     if (!validEmail_(to)) { ps.getRange(p._row, 3).setValue('no_email'); out.noEmail.push(giver.name); continue; }
     if (quota <= 0) { ps.getRange(p._row, 3).setValue('quota'); out.failed.push(giver.name); out.stopped = 'quota'; continue; }
     try {
-      if (!avatarDataUri_(ward.avatar)) out.noAvatar = true;
-      sendCard_(to, giver.name, wardProfile_(ward), st, !live);
+      const made = sendCard_(to, giver.name, wardProfile_(ward), st, !live);
+      if (!made.avatar) out.noAvatar = true;
+      if (made.engine !== 'slides') { out.fallback = true; if (!out.fallbackReason) out.fallbackReason = made.reason; }
       ps.getRange(p._row, 3).setValue(live ? 'ok' : 'test-ok');
       out.sent++; quota--;
     } catch (x) {
@@ -365,9 +370,8 @@ function errText_(x) {
 }
 
 function sendCard_(to, giverName, ward, st, isTest) {
-  let pdf;
-  try { pdf = Utilities.newBlob(cardHtml_(ward, st), 'text/html', 'card.html').getAs('application/pdf').setName('Santa-card.pdf'); }
-  catch (x) { throw { code: 'pdf_failed', message: errText_(x) }; }
+  const made = makeCardPdf_(ward, st);
+  const pdf = made.pdf;
   const e = escapeHtml_;
   const subject = (isTest ? '[ТЕСТ] ' : '') + 'Таємний Санта 2026: твій підопічний';
   const testNote = isTest ? '<p style="background:#fff3cd;padding:8px 12px;border-radius:8px"><b>Тестовий лист.</b> Справжні учасники його не отримують. Призначався для: ' + e(giverName) + '.</p>' : '';
@@ -380,35 +384,187 @@ function sendCard_(to, giverName, ward, st, isTest) {
   try {
     MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, body: 'Привіт, ' + giverName + '! Анкета твого підопічного у вкладенні (PDF).', attachments: [pdf], name: 'Таємний Санта' });
   } catch (x) { throw { code: 'mail_failed', message: errText_(x) }; }
+  return made;
 }
 
-// Котики для PDF лежать у репозиторії (папка cats). Google не вміє малювати SVG, тому беремо готові PNG.
-const AVATAR_BASES = [
-  'https://pshcherbakova-alt.github.io/cat/cats/',
-  'https://raw.githubusercontent.com/pshcherbakova-alt/cat/claude/epic-thompson-s2y31n/cats/',
+// Фон і котики для PDF лежать у репозиторії. Скрипт підтягує їх зі сторінки GitHub Pages (запасний шлях: raw.githubusercontent.com).
+const ASSET_ROOTS = [
+  'https://pshcherbakova-alt.github.io/cat/',
+  'https://raw.githubusercontent.com/pshcherbakova-alt/cat/claude/epic-thompson-s2y31n/',
 ];
 const AVATAR_IDS = ['ginger', 'black', 'grey', 'calico', 'choco', 'siamese', 'tabby', 'tuxedo', 'cream', 'blue', 'tortie', 'lilac', 'tangerine', 'bengal', 'smoky'];
 
-/** Повертає data:-адресу картинки котика або '' якщо завантажити не вдалося (тоді PDF буде без картинки). */
-function avatarDataUri_(id) {
+/** Байти файлу з репозиторію або null. */
+function fetchAsset_(path) {
+  for (let i = 0; i < ASSET_ROOTS.length; i++) {
+    try {
+      const r = UrlFetchApp.fetch(ASSET_ROOTS[i] + path, { muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) return r.getContent();
+    } catch (x) { console.error(x); }
+  }
+  return null;
+}
+
+/** Картинка котика як base64 (з кешем) або ''. Ніколи не кидає помилку. */
+function avatarBase64_(id) {
   try {
     if (AVATAR_IDS.indexOf(id) < 0) id = 'ginger';
     const cache = CacheService.getScriptCache();
     const key = 'cat1-' + id;
     let b64 = cache.get(key);
     if (!b64) {
-      for (let i = 0; i < AVATAR_BASES.length && !b64; i++) {
-        try {
-          const r = UrlFetchApp.fetch(AVATAR_BASES[i] + id + '.png', { muteHttpExceptions: true });
-          if (r.getResponseCode() === 200) b64 = Utilities.base64Encode(r.getContent());
-        } catch (x) { console.error(x); }
+      const bytes = fetchAsset_('cats/' + id + '.png');
+      if (bytes) {
+        b64 = Utilities.base64Encode(bytes);
+        if (b64.length < 90000) cache.put(key, b64, 21600);
       }
-      if (b64 && b64.length < 90000) cache.put(key, b64, 21600);
     }
-    return b64 ? 'data:image/png;base64,' + b64 : '';
+    return b64 || '';
   } catch (x) {
     console.error(x); // немає дозволу чи мережі: PDF створиться без картинки
     return '';
+  }
+}
+
+function avatarDataUri_(id) {
+  const b64 = avatarBase64_(id);
+  return b64 ? 'data:image/png;base64,' + b64 : '';
+}
+
+let BG_BLOB_ = null;
+function backgroundBlob_() {
+  if (BG_BLOB_) return BG_BLOB_;
+  try {
+    const bytes = fetchAsset_('card-bg.jpg');
+    if (bytes) BG_BLOB_ = Utilities.newBlob(bytes, 'image/jpeg', 'card-bg.jpg');
+  } catch (x) { console.error(x); }
+  return BG_BLOB_;
+}
+
+/* ---------- PDF-картка через Google Презентації ---------- */
+
+const SLIDE = { GOLD: '#f2c14e', BERRY: '#b3304a', PAPER: '#eef3fa', NIGHT: '#162543', NIGHT3: '#1f3157', INK: '#1c2a44', SOFT: '#52627f', FROST: '#c3cee2', PINE: '#1d7a5a' };
+
+/**
+ * Картка 16:9 з фоном сторінки, котиком і шрифтами сайту (Lobster, Nunito).
+ * Збирається як слайд і експортується в PDF; тимчасова презентація одразу йде в кошик.
+ */
+function slidesPdf_(ward, st) {
+  const C = SLIDE;
+  const pres = SlidesApp.create('Santa-card-' + Utilities.getUuid().slice(0, 6));
+  const fileId = pres.getId();
+  try {
+    const slide = pres.getSlides()[0];
+    slide.getPageElements().forEach(el => el.remove());
+    const bg = backgroundBlob_();
+    if (bg) slide.getBackground().setPictureFill(bg); else slide.getBackground().setSolidFill('#243a85');
+
+    const panel = (x, y, w, h, fill, alpha, line) => {
+      const sh = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, x, y, w, h);
+      sh.getFill().setSolidFill(fill, alpha);
+      if (line) { sh.getBorder().setWeight(1.2); sh.getBorder().getLineFill().setSolidFill(line); } else sh.getBorder().setTransparent();
+      return sh;
+    };
+    const tbox = (x, y, w, h, valign) => {
+      const t = slide.insertTextBox(' ', x, y, w, h);
+      t.getText().clear();
+      t.setContentAlignment(valign || SlidesApp.ContentAlignment.TOP);
+      return t;
+    };
+    const run = (shape, text, o) => {
+      const r = shape.getText().appendText(text);
+      const ts = r.getTextStyle();
+      ts.setFontFamily(o.font || 'Nunito'); ts.setFontSize(o.size || 12); ts.setBold(!!o.bold); ts.setItalic(!!o.italic); ts.setForegroundColor(o.color || '#ffffff');
+      if (o.above) r.getParagraphStyle().setSpaceAbove(o.above);
+      return r;
+    };
+    const center = (shape) => shape.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
+
+    // шапка
+    const cap = tbox(24, 12, 420, 18); run(cap, 'ТАЄМНИЙ САНТА 2026', { size: 10, bold: true, color: C.GOLD });
+    const title = tbox(24, 26, 460, 52); run(title, 'Твій підопічний', { font: 'Lobster', size: 32, color: '#ffffff' });
+
+    // ліва картка: котик, ім'я, відділ
+    panel(24, 86, 190, 248, C.PAPER, 1, C.GOLD);
+    const av = avatarBase64_(ward.avatar);
+    if (av) slide.insertImage(Utilities.newBlob(Utilities.base64Decode(av), 'image/png', 'cat.png'), 59, 96, 120, 120);
+    const nm = tbox(28, 216, 182, 52, SlidesApp.ContentAlignment.MIDDLE);
+    run(nm, ward.name, { font: 'Lobster', size: ward.name.length > 22 ? 15 : 19, color: C.BERRY }); center(nm);
+    if (ward.department) {
+      const dp = tbox(28, 268, 182, 60);
+      run(dp, ward.department, { size: 11, color: C.SOFT }); center(dp);
+    }
+
+    // права панель: хобі, побажання
+    panel(226, 86, 470, 248, C.NIGHT, 0.9, C.GOLD);
+    const hobbies = (ward.hobbies || []).concat(ward.hobbyExtra ? [ward.hobbyExtra] : []).join(' · ');
+    const secs = [
+      { t: 'ХОБІ ТА УПОДОБАННЯ', b: clip_(hobbies, 400) },
+      { t: 'ХОЧЕ ОТРИМАТИ', b: clip_(ward.wishes, 700) },
+      { t: 'ЧОГО НЕ ДАРУВАТИ', b: clip_(ward.avoid, 400) },
+      { t: 'ЗАПИСКА ДЛЯ САНТИ', b: clip_(ward.note, 400) },
+    ].filter(x => x.b);
+    const size = fitSize_(secs, 442, 226);
+    const body = tbox(234, 90, 454, 240);
+    secs.forEach((x, i) => {
+      run(body, x.t + '\n', { size: Math.max(7, size - 3), bold: true, color: C.GOLD, above: i ? 7 : 0 });
+      run(body, x.b + (i < secs.length - 1 ? '\n' : ''), { size: size, color: '#ffffff' });
+    });
+
+    // нижня смуга: бюджет, обмін, нагадування
+    panel(24, 344, 672, 44, C.NIGHT, 0.92, null);
+    const f1 = tbox(30, 346, 150, 40, SlidesApp.ContentAlignment.MIDDLE);
+    run(f1, 'БЮДЖЕТ\n', { size: 8, bold: true, color: C.GOLD }); run(f1, st.budget, { size: 11, bold: true });
+    const f2 = tbox(176, 346, 240, 40, SlidesApp.ContentAlignment.MIDDLE);
+    run(f2, 'ОБМІН ПОДАРУНКАМИ\n', { size: 8, bold: true, color: C.GOLD }); run(f2, st.date, { size: 10.5, bold: true });
+    const f3 = tbox(424, 346, 268, 40, SlidesApp.ContentAlignment.MIDDLE);
+    run(f3, 'Упакуй подарунок, підпиши кому він, а від кого не пиши. ', { size: 8.5, color: C.FROST });
+    run(f3, 'Тс-с-с, це таємниця!', { size: 8.5, bold: true, color: C.GOLD });
+
+    pres.saveAndClose();
+    const pdf = DriveApp.getFileById(fileId).getAs('application/pdf').setName('Santa-card.pdf');
+    return { pdf: pdf, avatar: !!av };
+  } finally {
+    try { DriveApp.getFileById(fileId).setTrashed(true); } catch (x) { console.error(x); }
+  }
+}
+
+function clip_(t, n) {
+  t = String(t || '').trim();
+  return t.length > n ? t.slice(0, n - 1) + '…' : t;
+}
+
+/** Підбирає найбільший розмір шрифту, при якому текст поміститься в панель. */
+function fitSize_(secs, width, height) {
+  const sizes = [14, 13, 12.5, 12, 11.5, 11, 10.5, 10, 9.5, 9, 8.5, 8];
+  for (let k = 0; k < sizes.length; k++) {
+    const size = sizes[k];
+    const perLine = Math.max(10, Math.floor(width / (size * 0.52)));
+    let h = 0;
+    secs.forEach(sec => {
+      h += (size - 3) * 1.3 + 7;
+      String(sec.b).split('\n').forEach(line => { h += Math.max(1, Math.ceil(line.length / perLine)) * size * 1.25; });
+    });
+    if (h <= height) return size;
+  }
+  return 8;
+}
+
+/** PDF: спершу красива картка зі слайдів, а якщо вона не вдалась, проста з HTML. */
+function makeCardPdf_(ward, st) {
+  let reason = '';
+  try {
+    const r = slidesPdf_(ward, st);
+    return { pdf: r.pdf, engine: 'slides', avatar: r.avatar, reason: '' };
+  } catch (x) {
+    console.error(x);
+    reason = errText_(x);
+  }
+  try {
+    const pdf = Utilities.newBlob(cardHtml_(ward, st), 'text/html', 'card.html').getAs('application/pdf').setName('Santa-card.pdf');
+    return { pdf: pdf, engine: 'html', avatar: false, reason: reason };
+  } catch (x) {
+    throw { code: 'pdf_failed', message: reason + ' / ' + errText_(x) };
   }
 }
 
