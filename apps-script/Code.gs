@@ -7,7 +7,7 @@
  */
 
 // Версія скрипта: сторінка за нею дізнається, що в таблиці лишився старий код.
-const SCRIPT_VERSION = 7;
+const SCRIPT_VERSION = 8;
 
 const SHEET_PEOPLE = 'Анкети (сторінка)';
 const SHEET_PAIRS = 'Пари (сторінка)';
@@ -74,7 +74,7 @@ function authorize() {
   if (typeof ScriptApp.requireAllScopes === 'function') ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   const left = MailApp.getRemainingDailyQuota();
   Utilities.newBlob('<p>test</p>', 'text/html', 'test.html').getAs('application/pdf'); // перевірка створення PDF
-  const cat = avatarBase64_('ginger') && backgroundBlob_() ? 'Фон і картинки котиків завантажуються.' : 'УВАГА: фон або картинки котиків не завантажились. Перевір, що GitHub Pages увімкнено і посилання на сторінку відкривається.';
+  const cat = 'Щоб перевірити котика й фон у PDF, вибери пункт 4.';
   const tmp = SlidesApp.create('Santa-test'); // перевірка доступу до Презентацій і Диска
   DriveApp.getFileById(tmp.getId()).setTrashed(true);
   SpreadsheetApp.getUi().alert('Дозвіл є, PDF створюється. Сьогодні можна надіслати ще листів: ' + left + '.\n' + cat + '\n\nНе забудь розгорнути нову версію: Розгорнути → Керувати розгортаннями → ✏️ → Нова версія.');
@@ -88,14 +88,13 @@ function diagnose() {
   try {
     const made = sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
     text = 'Зразок надіслано на ' + to + '.\n\nСпосіб PDF: ' + (made.engine === 'slides' ? 'гарний (слайд)' : 'спрощений') +
-      (made.reason ? '\nЧому спрощений: ' + made.reason : '') + '\nКотик у PDF: ' + (made.avatar ? 'так' : 'ні');
+      (made.reason ? '\nЧому спрощений: ' + made.reason : '') + '\nКотик у PDF: ' + (made.avatar ? 'так' : 'ні') +
+      (made.engine === 'slides' ? '\nФон у PDF: ' + (made.background ? 'так' : 'ні') : '');
+    if (made.engine === 'slides' && (!made.avatar || !made.background)) {
+      text += '\n\nПеревір, що відкривається картинка: ' + ASSET_ROOTS[0] + 'cats/ginger.png';
+    }
   } catch (x) {
     text = 'Не вдалося: ' + (x && x.code ? x.code + ' ' + (x.message || '') : errText_(x));
-  }
-  const rep = assetReport_();
-  text += '\n\nКартинки:\n' + Object.keys(rep).map(k => k + ' → ' + rep[k]).join('\n');
-  if (JSON.stringify(rep).indexOf('external_request') >= 0) {
-    text += '\n\nЩО РОБИТИ: бракує дозволу «Підключатися до зовнішніх сервісів». В Apps Script вибери функцію authorize, натисни «Виконати» і на екрані дозволів постав галочку «Вибрати все».';
   }
   SpreadsheetApp.getUi().alert(text);
 }
@@ -279,7 +278,7 @@ function admin_(req) {
       const to = String(req.to || '').trim();
       if (!validEmail_(to)) throw { code: 'invalid_email' };
       const made = sendCard_(to, 'Тестовий отримувач', sampleWard_(), readSettings_(), true);
-      return { ok: true, avatar: made.avatar, engine: made.engine, reason: made.reason, assets: assetReport_() };
+      return { ok: true, avatar: made.avatar, background: made.background, engine: made.engine, reason: made.reason };
     }
 
     default: throw { code: 'unknown_action' };
@@ -427,9 +426,17 @@ function sendCard_(to, giverName, ward, st, isTest) {
 
 // Фон і котики для PDF лежать у репозиторії. Скрипт підтягує їх зі сторінки GitHub Pages (запасний шлях: raw.githubusercontent.com).
 const ASSET_ROOTS = [
-  'https://pshcherbakova-alt.github.io/cat/',
   'https://raw.githubusercontent.com/pshcherbakova-alt/cat/claude/epic-thompson-s2y31n/',
+  'https://pshcherbakova-alt.github.io/cat/',
 ];
+
+/** Пробує вставити картинку з кожної адреси по черзі. Слайди самі завантажують її за посиланням, окремий дозвіл не потрібен. */
+function insertFromRepo_(insert) {
+  for (let i = 0; i < ASSET_ROOTS.length; i++) {
+    try { insert(ASSET_ROOTS[i]); return true; } catch (x) { console.error(x); }
+  }
+  return false;
+}
 const AVATAR_IDS = ['ginger', 'black', 'grey', 'calico', 'choco', 'siamese', 'tabby', 'tuxedo', 'cream', 'blue', 'tortie', 'lilac', 'tangerine', 'bengal', 'smoky'];
 
 /** Байти файлу з репозиторію або null. */
@@ -494,8 +501,8 @@ function slidesPdf_(ward, st) {
   try {
     const slide = pres.getSlides()[0];
     slide.getPageElements().forEach(el => el.remove());
-    const bg = backgroundBlob_();
-    if (bg) slide.getBackground().setPictureFill(bg); else slide.getBackground().setSolidFill('#243a85');
+    const bgOk = insertFromRepo_(root => slide.getBackground().setPictureFill(root + 'card-bg.jpg'));
+    if (!bgOk) slide.getBackground().setSolidFill('#243a85');
 
     const panel = (x, y, w, h, fill, alpha, line) => {
       const sh = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, x, y, w, h);
@@ -524,8 +531,8 @@ function slidesPdf_(ward, st) {
 
     // ліва картка: котик, ім'я, відділ
     panel(24, 86, 190, 248, C.PAPER, 1, C.GOLD);
-    const av = avatarBase64_(ward.avatar);
-    if (av) slide.insertImage(Utilities.newBlob(Utilities.base64Decode(av), 'image/png', 'cat.png'), 59, 96, 120, 120);
+    const catId = AVATAR_IDS.indexOf(ward.avatar) >= 0 ? ward.avatar : 'ginger';
+    const av = insertFromRepo_(root => slide.insertImage(root + 'cats/' + catId + '.png', 59, 96, 120, 120));
     const nm = tbox(28, 216, 182, 52, SlidesApp.ContentAlignment.MIDDLE);
     run(nm, ward.name, { font: 'Lobster', size: ward.name.length > 22 ? 15 : 19, color: C.BERRY }); center(nm);
     if (ward.department) {
@@ -561,7 +568,7 @@ function slidesPdf_(ward, st) {
 
     pres.saveAndClose();
     const pdf = DriveApp.getFileById(fileId).getAs('application/pdf').setName('Santa-card.pdf');
-    return { pdf: pdf, avatar: !!av };
+    return { pdf: pdf, avatar: av, background: bgOk };
   } finally {
     try { DriveApp.getFileById(fileId).setTrashed(true); } catch (x) { console.error(x); }
   }
@@ -593,7 +600,7 @@ function makeCardPdf_(ward, st) {
   let reason = '';
   try {
     const r = slidesPdf_(ward, st);
-    return { pdf: r.pdf, engine: 'slides', avatar: r.avatar, reason: '' };
+    return { pdf: r.pdf, engine: 'slides', avatar: r.avatar, background: r.background, reason: '' };
   } catch (x) {
     console.error(x);
     reason = errText_(x);
